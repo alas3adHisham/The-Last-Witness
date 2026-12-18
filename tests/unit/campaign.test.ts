@@ -133,3 +133,22 @@ describe('save round trips', () => {
     await expect(decodeSave('CMZ1.abc.def')).rejects.toThrow(/not a Last Witness/);
   });
 });
+
+describe('retries reset the battle, including Lucifer', () => {
+  it('losing after accepting the offer does not keep the Control it granted', async () => {
+    const { answerOffer } = await import('../../src/sim/battle');
+    const c = newCampaign('Ada', 'female');
+    c.lucifer.contacted = true;
+    const s = setupBattle(BATTLES.b3, { allies: deploymentList(c), flags: c.flags, lucifer: c.lucifer, seed: 5 });
+    answerOffer(s, true);
+    expect(s.lucifer!.control).toBe(10);
+    s.outcome = 'defeat';
+    finishBattle(c, s, 80);
+    expect(c.lucifer.control).toBe(0);
+    const w = setupBattle(BATTLES.b3, { allies: deploymentList(c), flags: c.flags, lucifer: c.lucifer, seed: 6 });
+    answerOffer(w, true);
+    w.outcome = 'victory';
+    finishBattle(c, w, 80);
+    expect(c.lucifer.control).toBe(10);
+  });
+});

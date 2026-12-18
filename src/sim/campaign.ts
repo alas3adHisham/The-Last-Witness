@@ -125,7 +125,12 @@ function copyBack(c: Campaign, b: BattleState) {
 /** Commit permanent results from a battle (recruits, loot flags) as soon as they happen, so retries never duplicate them. */
 export function commitPermanent(c: Campaign, b: BattleState) {
   for (const k of ['recruit_brann', 'found_ferryman', 'rescued_pell']) if (b.flags[k]) c.flags[k] = true;
-  for (const f of b.opened) c.flags[f] = true;
+  for (const f of b.opened) {
+    if (c.flags[f]) continue;
+    c.flags[f] = true;
+    const stored = b.flags['stored:' + f]; // chest loot that went to the reserve camp because hands were full
+    if (typeof stored === 'string') c.storage.push(stored);
+  }
 }
 
 export interface BattleResult { goldChange: number; message: string }
@@ -152,11 +157,10 @@ export function finishBattle(c: Campaign, b: BattleState, reward: number): Battl
     const lost = Math.floor(c.gold / 2);
     c.gold -= lost;
     c.stats.defeats++;
-    if (b.lucifer) c.lucifer = { ...b.lucifer };
+    // the battle resets on retry, and so does anything Lucifer gained in it (no farming Control by losing)
     return { goldChange: -lost, message: `${c.heroName} fell. The group wakes at the sanctuary. Half your gold is gone (${lost}). Experience is kept.` };
   }
   c.stats.retreats++;
-  if (b.lucifer) c.lucifer = { ...b.lucifer };
   return { goldChange: 0, message: 'You withdrew to the sanctuary. Gold and experience are kept.' };
 }
 

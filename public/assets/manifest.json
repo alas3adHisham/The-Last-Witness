@@ -1,0 +1,224 @@
+{
+ "closeups": {
+  "lead_m": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f": {
+   "w": 128,
+   "h": 136
+  },
+  "nera": {
+   "w": 128,
+   "h": 136
+  },
+  "orren": {
+   "w": 128,
+   "h": 136
+  },
+  "sela": {
+   "w": 128,
+   "h": 136
+  },
+  "brann": {
+   "w": 160,
+   "h": 136
+  },
+  "ivo": {
+   "w": 128,
+   "h": 136
+  },
+  "tala": {
+   "w": 128,
+   "h": 136
+  },
+  "venn": {
+   "w": 139,
+   "h": 136
+  },
+  "soldier": {
+   "w": 128,
+   "h": 136
+  },
+  "spearman": {
+   "w": 128,
+   "h": 136
+  },
+  "archer": {
+   "w": 128,
+   "h": 136
+  },
+  "hunter": {
+   "w": 128,
+   "h": 136
+  },
+  "acolyte": {
+   "w": 128,
+   "h": 136
+  },
+  "warden": {
+   "w": 128,
+   "h": 136
+  },
+  "extractor": {
+   "w": 128,
+   "h": 136
+  },
+  "lucifer": {
+   "w": 161,
+   "h": 136
+  }
+ },
+ "portraits": [
+  "lead_m",
+  "lead_f",
+  "nera",
+  "orren",
+  "sela",
+  "brann",
+  "ivo",
+  "tala",
+  "venn",
+  "soldier",
+  "archer",
+  "hunter",
+  "pell",
+  "acolyte",
+  "warden",
+  "extractor",
+  "lucifer",
+  "baker",
+  "priest",
+  "merchant",
+  "ferryman",
+  "villager"
+ ],
+ "sprites": [
+  "lead_m",
+  "lead_f",
+  "nera",
+  "orren",
+  "sela",
+  "brann",
+  "ivo",
+  "tala",
+  "venn",
+  "soldier",
+  "spearman",
+  "archer",
+  "hunter",
+  "acolyte",
+  "warden",
+  "extractor",
+  "lucifer",
+  "baker",
+  "priest",
+  "merchant",
+  "ferryman",
+  "pell",
+  "kid",
+  "villager",
+  "villager2",
+  "guard"
+ ],
+ "tiles": [
+  "grass",
+  "grass2",
+  "road",
+  "cobble",
+  "floor",
+  "bridge",
+  "woods",
+  "hill",
+  "steps",
+  "rubble",
+  "water",
+  "water_b",
+  "channel",
+  "channel_b",
+  "ford",
+  "ford_b",
+  "puddle",
+  "puddle_b",
+  "wall",
+  "house",
+  "stall",
+  "stall2",
+  "fountain",
+  "door",
+  "dooropen",
+  "grate",
+  "cell",
+  "seal",
+  "seal_b",
+  "fence",
+  "barrel",
+  "crate",
+  "flowers",
+  "well",
+  "sign",
+  "tent",
+  "housewin",
+  "housedoor",
+  "sanctdoor",
+  "roofgrey",
+  "stairs",
+  "gate",
+  "counter",
+  "tree",
+  "chest",
+  "chest_open"
+ ],
+ "backgrounds": [
+  "field",
+  "road",
+  "forest",
+  "hill",
+  "river",
+  "market",
+  "bridge",
+  "dungeon"
+ ],
+ "fx": {
+  "ember": {
+   "frames": 7,
+   "size": 64
+  },
+  "mend": {
+   "frames": 6,
+   "size": 64
+  },
+  "drain": {
+   "frames": 6,
+   "size": 64
+  },
+  "hellfire": {
+   "frames": 6,
+   "size": 64
+  },
+  "hit": {
+   "frames": 4,
+   "size": 48
+  },
+  "slash": {
+   "frames": 4,
+   "size": 64
+  },
+  "sparkle": {
+   "frames": 2,
+   "size": 16
+  }
+ },
+ "ui": [
+  "icon_attack",
+  "icon_magic",
+  "icon_item",
+  "icon_stay",
+  "icon_gold",
+  "icon_eye",
+  "icon_horn",
+  "icon_back",
+  "icon_menu",
+  "icon_talk"
+ ]
+}

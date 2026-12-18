@@ -160,7 +160,7 @@ function chestCheck(st: BattleState, u: Unit, ev: BEvent[]) {
       delete st.flags[k];
       const flag = k.slice(6);
       const stored = u.items.length >= 4;
-      if (!stored) u.items.push(item);
+      if (!stored) u.items.push(item); else st.flags['stored:' + flag] = item;
       st.opened.push(flag);
       ev.push({ t: 'chest', id: u.id, item, flag, stored });
     }

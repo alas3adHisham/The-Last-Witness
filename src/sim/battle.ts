@@ -256,6 +256,10 @@ export function askLucifer(s: BattleState, power: string): { granted: boolean; e
   const u = current(s)!;
   if (!u.leader || !s.lucifer) return { granted: false, ev: [] };
   if (power === 'possession') { if (!s.possession) return { granted: false, ev: [] }; s.granted = 'possession'; return { granted: true, ev: [] }; }
+  // one request per power per turn: asking again immediately just gets silence (no re-rolling a refusal)
+  const stamp = `${s.round}.${s.turn}`;
+  if (s.flags['asked:' + power] === stamp) return { granted: false, ev: [{ t: 'refused', s: '', text: 'Nothing answers. Not this turn.' }] };
+  s.flags['asked:' + power] = stamp;
   const ans = requestPower(s.lucifer, power, s.rng, s.chapter);
   if (ans.granted) { s.granted = power; return { granted: true, ev: [{ t: 'say', s: ans.speaker, text: ans.line }] }; }
   return { granted: false, ev: [{ t: 'refused', s: ans.speaker, text: ans.line }] };
