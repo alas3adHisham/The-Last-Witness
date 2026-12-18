@@ -60,7 +60,30 @@ Balance (autoplay "competent player", 30 seeds, first attempt; retries with sanc
 Both answers to Lucifer's offer can win Battle 3.
 
 ### Browser test: `npm run test:e2e` (Playwright, Chromium, 915×412 landscape phone viewport, touch)
-E2E_RESULTS_PLACEHOLDER
+Final run on the production build (2026-12-18): **15 / 15 checks passed**, no uncaught page errors.
+
+* PASS  title screen loads on a 915x412 landscape phone viewport
+* PASS  new game starts in Bellford (touch on buttons)
+* PASS  touch: tapping a blue tile twice moves the unit and opens the command menu  — mode=command
+* PASS  Back from the command menu undoes the move  — mode=move
+* PASS  offline reload: the game loads from the service worker cache with the network off
+* PASS  unfinished battle resumes exactly (units, HP, RNG, turn order, pending turn)
+* PASS  chapter 1 completes through the UI (market, 3 battles, story, chapter end)  — step=done
+* PASS  defeat/retry path exercised where it happened (sanctuary revivals)  — revived 3
+* PASS  recruits joined without duplicates  — lead,nera,orren,sela,brann,ivo
+* PASS  Lucifer contact recorded and Control visible  — control=10
+* PASS  chapter replay unlocked on the title screen after reload
+* PASS  Continue offered for the saved slot after reload
+* PASS  save is in IndexedDB (last played slot) with schema 1  — {"slot":"slot3","step":"done","schema":1,"backend":"indexeddb"}
+* PASS  only this game's cache and storage names are used  — {"keys":["the-last-witness-ad1523e0e5"],"ls":[]}
+* PASS  no uncaught page errors
+
+Story path taken in that run: market → invasion → b1 → town1 → b2 → night → town2 → b3 → done.
+
+Earlier runs the same day also lost Two Roads once and The Empty Cell twice; each time the game returned
+the group to the sanctuary, the test revived the fallen, and the retried battle was won, so the
+defeat → sanctuary → retry path works through the UI. (Those runs also exposed that Control could be
+farmed by losing after accepting Lucifer's offer; fixed and covered by a unit test.)
 
 Screenshots of the run are written to `test-results/` (not committed).
 
