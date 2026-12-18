@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-results/
+*.log
+.DS_Store
+# Original source packs (large ZIPs, legacy product documents). Kept outside the repo and the public build.
+source-material/

@@ -1,0 +1,181 @@
+{
+  "units": [
+    {
+      "name": "Lead",
+      "class": "warrior",
+      "profile": "foot",
+      "MOV": 5,
+      "HP": 17,
+      "MP": 0,
+      "ATK": 10,
+      "DEF": 7,
+      "AGI": 8,
+      "rangeMin": 1,
+      "rangeMax": 1,
+      "role": "Sword and retreat horn"
+    },
+    {
+      "name": "Nera",
+      "class": "ranger",
+      "profile": "woods",
+      "MOV": 6,
+      "HP": 12,
+      "MP": 0,
+      "ATK": 9,
+      "DEF": 4,
+      "AGI": 11,
+      "rangeMin": 2,
+      "rangeMax": 3,
+      "role": "Longbow and woodland mobility"
+    },
+    {
+      "name": "Orren",
+      "class": "mage",
+      "profile": "foot",
+      "MOV": 4,
+      "HP": 10,
+      "MP": 10,
+      "ATK": 6,
+      "DEF": 3,
+      "AGI": 7,
+      "rangeMin": 1,
+      "rangeMax": 1,
+      "role": "Ember and staff"
+    },
+    {
+      "name": "Sela",
+      "class": "monk",
+      "profile": "light",
+      "MOV": 5,
+      "HP": 14,
+      "MP": 8,
+      "ATK": 8,
+      "DEF": 5,
+      "AGI": 9,
+      "rangeMin": 1,
+      "rangeMax": 1,
+      "role": "Mend and fists"
+    },
+    {
+      "name": "Brann",
+      "class": "rider",
+      "profile": "mounted",
+      "MOV": 7,
+      "HP": 18,
+      "MP": 0,
+      "ATK": 11,
+      "DEF": 6,
+      "AGI": 6,
+      "rangeMin": 1,
+      "rangeMax": 2,
+      "role": "Mounted spear"
+    },
+    {
+      "name": "Ivo",
+      "class": "scout",
+      "profile": "ford",
+      "MOV": 6,
+      "HP": 12,
+      "MP": 0,
+      "ATK": 8,
+      "DEF": 4,
+      "AGI": 12,
+      "rangeMin": 1,
+      "rangeMax": 1,
+      "role": "Ford crossing and dagger"
+    },
+    {
+      "name": "Tala",
+      "class": "guard",
+      "profile": "heavy",
+      "MOV": 4,
+      "HP": 23,
+      "MP": 0,
+      "ATK": 10,
+      "DEF": 11,
+      "AGI": 4,
+      "rangeMin": 1,
+      "rangeMax": 1,
+      "role": "Armored axe fighter"
+    },
+    {
+      "name": "Venn",
+      "class": "wing",
+      "profile": "flight",
+      "MOV": 6,
+      "HP": 13,
+      "MP": 0,
+      "ATK": 10,
+      "DEF": 4,
+      "AGI": 10,
+      "rangeMin": 1,
+      "rangeMax": 1,
+      "role": "Aerial flanker"
+    }
+  ],
+  "terrainCosts": {
+    "foot": {
+      "road": 1,
+      "grass": 1,
+      "woods": 2,
+      "hill": 2,
+      "ford": 3,
+      "water": null,
+      "wall": null
+    },
+    "woods": {
+      "road": 1,
+      "grass": 1,
+      "woods": 1,
+      "hill": 2,
+      "ford": 2,
+      "water": null,
+      "wall": null
+    },
+    "light": {
+      "road": 1,
+      "grass": 1,
+      "woods": 2,
+      "hill": 1,
+      "ford": 2,
+      "water": null,
+      "wall": null
+    },
+    "mounted": {
+      "road": 1,
+      "grass": 1,
+      "woods": 3,
+      "hill": 3,
+      "ford": 4,
+      "water": null,
+      "wall": null
+    },
+    "ford": {
+      "road": 1,
+      "grass": 1,
+      "woods": 2,
+      "hill": 1,
+      "ford": 1,
+      "water": null,
+      "wall": null
+    },
+    "heavy": {
+      "road": 1,
+      "grass": 1,
+      "woods": 2,
+      "hill": 3,
+      "ford": null,
+      "water": null,
+      "wall": null
+    },
+    "flight": {
+      "road": 1,
+      "grass": 1,
+      "woods": 1,
+      "hill": 1,
+      "ford": 1,
+      "water": 1,
+      "wall": null
+    }
+  }
+}
