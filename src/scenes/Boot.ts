@@ -8,8 +8,8 @@ export class BootScene extends Phaser.Scene {
   preload() { this.load.json('manifest', 'assets/manifest.json'); this.load.json('tilesjson', 'assets/tiles/tiles.json'); }
   async create() {
     try {
-      const f400 = new FontFace('Pixelify', 'url(assets/fonts/pixelify-400.woff2)', { weight: '400' });
-      const f700 = new FontFace('Pixelify', 'url(assets/fonts/pixelify-700.woff2)', { weight: '700' });
+      const f400 = new FontFace('Atkinson', 'url(assets/fonts/atkinson-400.woff2)', { weight: '400' });
+      const f700 = new FontFace('Atkinson', 'url(assets/fonts/atkinson-700.woff2)', { weight: '700' });
       await Promise.all([f400.load(), f700.load()]).then((fs) => fs.forEach((f) => document.fonts.add(f)));
     } catch (e) { console.warn('font failed', e); }
     await Session.init();
@@ -27,7 +27,8 @@ export class PreloadScene extends Phaser.Scene {
     void t;
     const m = this.cache.json.get('manifest');
     this.load.spritesheet('tiles', 'assets/tiles/tiles.png', { frameWidth: 32, frameHeight: 32 });
-    for (const k of m.sprites) this.load.spritesheet('spr_' + k, `assets/sprites/${k}.png`, { frameWidth: 32, frameHeight: 32 });
+    const sp = m.spriteSize || 32;
+    for (const k of m.sprites) this.load.spritesheet('spr_' + k, `assets/sprites/${k}.png`, { frameWidth: sp, frameHeight: sp });
     for (const [k, v] of Object.entries(m.closeups) as [string, { w: number; h: number }][]) this.load.spritesheet('cu_' + k, `assets/closeups/${k}.png`, { frameWidth: v.w, frameHeight: v.h });
     for (const k of m.portraits) this.load.image('portrait_' + k, `assets/portraits/${k}.png`);
     for (const k of m.backgrounds) this.load.image('bg_' + k, `assets/backgrounds/${k}.png`);

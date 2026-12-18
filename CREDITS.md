@@ -12,7 +12,7 @@
   cycle, all map tiles, close-up backgrounds, spell and hit effects, UI icons and app icons.
 
 ## Font
-* **Pixelify Sans** by Stefie Justprince, SIL Open Font License 1.1 (via @fontsource/pixelify-sans).
+* **Atkinson Hyperlegible** by the Braille Institute of America, SIL Open Font License 1.1 (via @fontsource/atkinson-hyperlegible).
   Licence text: `public/assets/fonts/OFL-LICENSE.txt`.
 
 ## Audio

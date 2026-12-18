@@ -5,6 +5,7 @@ import { playScript, startBattle, go } from '../game/flow';
 import { TOWN_ROWS, TOWN_LEGEND, townNpcs, NPC_LINES, type Npc, type Dir } from '../content/town';
 import { SCRIPTS } from '../content/story';
 import { tileFrame } from './Boot';
+import { drawDepth } from '../ui/depth';
 import { runNodes, heroPortrait } from './Story';
 import { txt, button, showLine, showLines, choose, toast, menu, COL, type Line } from '../ui/ui';
 import { Audio } from '../audio/audio';
@@ -32,7 +33,10 @@ export class TownScene extends Phaser.Scene {
   hint!: Phaser.GameObjects.Text;
   saveTimer: Phaser.Time.TimerEvent | null = null;
   fromDefeat = false;
+  units!: Phaser.GameObjects.Container;
   constructor() { super('Town'); }
+
+  override update() { this.units?.sort('y'); }
 
   init(d: { x?: number; y?: number; dir?: Dir; fromDefeat?: boolean }) {
     this.px = d?.x ?? 12; this.py = d?.y ?? 14; this.dir = d?.dir ?? 'up'; this.fromDefeat = !!d?.fromDefeat;
@@ -51,19 +55,32 @@ export class TownScene extends Phaser.Scene {
       if (!['grass', 'cobble', 'road', 'flowers'].includes(def.tile)) this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, ch === 'T' || ch === 'f' || ch === 'b' || ch === 'x' || ch === 'A' ? 'grass' : 'cobble')).setOrigin(0));
       this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, def.tile)).setOrigin(0));
     }));
+    const tallTiles = ['tree', 'house', 'housewin', 'housedoor', 'sanctdoor', 'roofgrey', 'stall', 'counter'];
+    this.world.add(drawDepth(this, {
+      w: TOWN_ROWS[0].length, h: TOWN_ROWS.length, tile: T,
+      relief: (x, y) => {
+        const def = TOWN_LEGEND[this.tileAt(x, y)] || TOWN_LEGEND['.'];
+        if (tallTiles.includes(def.tile)) return 'tall';
+        if (def.tile === 'water' || def.tile === 'fountain') return 'sunk';
+        if (!def.walk) return 'low';
+        return 'flat';
+      },
+      blocked: (x, y) => !(TOWN_LEGEND[this.tileAt(x, y)] || TOWN_LEGEND['.']).walk,
+    }));
+    this.units = this.add.container(0, 0);
+    this.world.add(this.units);
     if (c.step === 'town2') this.world.add(this.add.rectangle(0, 0, 24 * T, 16 * T, 0x101840, 0.35).setOrigin(0));
     for (const n of townNpcs(c)) {
       const spr = this.add.sprite(n.x * T + T / 2, n.y * T + T, 'spr_' + n.sprite, 0).setOrigin(0.5, 1);
       spr.play(`${n.sprite}_${n.dir}`); spr.anims.pause();
-      this.world.add(spr);
+      this.units.add(spr);
       this.npcs.push({ n, spr });
     }
     const pk = c.look === 'male' ? 'lead_m' : 'lead_f';
     this.player = this.add.sprite(this.px * T + T / 2, this.py * T + T, 'spr_' + pk, 0).setOrigin(0.5, 1);
     this.player.setData('key', pk);
-    this.world.add(this.player);
+    this.units.add(this.player);
     this.face(this.dir);
-    this.world.sort('y');
     this.follow(true);
     this.buildHud();
     this.setupInput();
@@ -206,7 +223,6 @@ export class TownScene extends Phaser.Scene {
       targets: this.player, x: nx * T + T / 2, y: ny * T + T, duration: 150, onComplete: () => {
         this.moving = false;
         if (!this.path.length) { this.player.anims.pause(); this.face(this.dir); }
-        this.world.sort('y');
         this.saveSoon();
         this.arrived();
       },

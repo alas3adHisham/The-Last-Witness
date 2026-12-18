@@ -14,7 +14,7 @@ Requires Pillow and numpy.
 import json, math, os, random, shutil, sys, colorsys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'source-material' / 'assets'
@@ -23,7 +23,8 @@ STILLS = SRC / 'LEVELUP_IRL_Art_and_Project_Pack_v1' / '01_Starter_Heroes'
 LAYERS = SRC / 'LEVELUP_IRL_Aligned_Character_Layers_v1.1' / '01_Canonical_Assets'
 PREVIEW = sys.argv[sys.argv.index('--preview') + 1] if '--preview' in sys.argv else None
 OUTLINE = (20, 12, 28, 255)
-manifest = {'closeups': {}, 'portraits': [], 'sprites': [], 'tiles': [], 'backgrounds': [], 'fx': {}, 'ui': []}
+manifest = {'closeups': {}, 'portraits': [], 'sprites': [], 'tiles': [], 'backgrounds': [], 'fx': {}, 'ui': [], 'spriteSize': 48}
+HIRES = {}  # key -> high-resolution front-view figure (RGBA); map sprites are built from these
 
 
 def out(rel):
@@ -152,14 +153,17 @@ def save_closeup(key, fig):
 
 def save_portrait(key, img, box):
     """box = (x0,y0,x1,y1) fraction of the figure bbox for the head crop."""
-    im = bbox_crop(img.convert('RGBA'))
-    W, H = im.size
-    x0, y0, x1, y1 = [round(v) for v in (box[0] * W, box[1] * H, box[2] * W, box[3] * H)]
+    if max(box) > 1:  # absolute pixel box on the raw 256x320 layer canvas
+        im = img.convert('RGBA'); x0, y0, x1, y1 = box
+    else:
+        im = bbox_crop(img.convert('RGBA'))
+        W, H = im.size
+        x0, y0, x1, y1 = [round(v) for v in (box[0] * W, box[1] * H, box[2] * W, box[3] * H)]
     side = max(x1 - x0, y1 - y0)
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     crop = im.crop((cx - side // 2, cy - side // 2, cx + side // 2, cy + side // 2))
-    p = pixelize_square(crop, 62)
-    frame = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
+    p = pixelize_square(crop, 78, colors=48)
+    frame = Image.new('RGBA', (80, 80), (0, 0, 0, 0))
     frame.alpha_composite(p, (1, 1))
     frame.save(out(f'portraits/{key}.png'))
     manifest['portraits'].append(key)
@@ -194,6 +198,7 @@ def heroes_from_stills():
         src = Image.open(STILLS / fname).convert('RGBA')
         fig = pixelize(src, 124, colors=44)
         still_figs[key] = fig
+        HIRES[key] = src
         save_closeup(key, fig)
         save_portrait(key, src, pbox)
 
@@ -315,7 +320,62 @@ def horse(color, mane, w=240, h=170):
     return img
 
 
+def shield_overlay(cx, cy, r, face, rim=(200, 170, 70), emblem=None):
+    """Round shield held on the figure's right side of the canvas (its left arm)."""
+    def f(d):
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=rim, outline=OUTLINE[:3], width=4)
+        d.ellipse((cx - r + 8, cy - r + 8, cx + r - 8, cy + r - 8), fill=face, outline=OUTLINE[:3], width=2)
+        if emblem: d.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=emblem, outline=OUTLINE[:3], width=2)
+    return f
+
+
+def cone_helmet(color, plume=None):
+    def f(d):
+        hx, hy = 82, 18
+        d.polygon([(hx + 2, hy + 62), (hx + 47, hy - 26), (hx + 93, hy + 62)], fill=color, outline=OUTLINE[:3])
+        d.rectangle((hx - 2, hy + 52, hx + 97, hy + 66), fill=tuple(max(0, c - 45) for c in color), outline=OUTLINE[:3], width=3)
+        d.line((hx + 47, hy - 24, hx + 47, hy + 52), fill=tuple(min(255, c + 40) for c in color), width=4)
+        if plume: d.polygon([(hx + 47, hy - 26), (hx + 70, hy - 50), (hx + 60, hy - 14)], fill=plume, outline=OUTLINE[:3])
+    return f
+
+
+def mask_band(color=(50, 46, 52)):
+    def f(d):
+        d.rectangle((92, 78, 166, 96), fill=color, outline=OUTLINE[:3], width=2)
+    return f
+
+
+def straw_hat(d):
+    d.ellipse((50, 22, 206, 58), fill=(222, 190, 104), outline=OUTLINE[:3], width=3)
+    d.ellipse((92, 4, 164, 44), fill=(230, 200, 118), outline=OUTLINE[:3], width=3)
+    d.rectangle((94, 30, 162, 38), fill=(170, 60, 40))
+
+
+def cap(color):
+    def f(d):
+        d.chord((84, 4, 172, 70), 180, 360, fill=color, outline=OUTLINE[:3], width=3)
+        d.rectangle((80, 34, 176, 42), fill=tuple(max(0, c - 30) for c in color), outline=OUTLINE[:3], width=2)
+    return f
+
+
+def apron(d):
+    d.rounded_rectangle((98, 140, 158, 262), 10, fill=(246, 244, 236), outline=OUTLINE[:3], width=3)
+    d.line((98, 150, 80, 120), fill=(246, 244, 236), width=6); d.line((158, 150, 176, 120), fill=(246, 244, 236), width=6)
+
+
+def chef_hat(d):
+    d.ellipse((92, -2, 164, 44), fill=(250, 250, 245), outline=OUTLINE[:3], width=3)
+    d.rectangle((100, 26, 156, 46), fill=(250, 250, 245), outline=OUTLINE[:3], width=3)
+
+
+HEADBOX = (62, 18, 196, 152)  # head region on the layer canvas (head at 85,37 size 89x91)
+
+
 def composed_characters():
+    def keep(key, fig):
+        HIRES[key] = fig
+        return fig
+
     # Brann: Bellford courier on horseback. Warrior outfit recoloured to Bellford blue, black spiky hair.
     rider = compose('male_warrior', face='male_face_04', hair='male_hair_04', outfit_fx=[rule(CAPE, to_hue(222, 0.6, 0.9))])  # red cape -> Bellford blue
     paint(rider, spear_overlay(214, 40, 300))
@@ -326,21 +386,23 @@ def composed_characters():
     mount = Image.new('RGBA', (340, 340), (0, 0, 0, 0))
     mount.alpha_composite(hz, (10, 340 - hz.height))
     mount.alpha_composite(upper, (70, 340 - hz.height - upper.height + 70))
-    brann_fig = pixelize(mount, 128, colors=44)
-    save_closeup('brann', brann_fig)
-    save_portrait('brann', compose('male_warrior', face='male_face_04', hair='male_hair_04'), (0.22, 0.0, 0.78, 0.38))
+    keep('brann', mount)
+    save_closeup('brann', pixelize(mount, 128, colors=44))
+    save_portrait('brann', compose('male_warrior', face='male_face_04', hair='male_hair_04', outfit_fx=[rule(CAPE, to_hue(222, 0.6, 0.9))]), HEADBOX)
 
-    # Ivo: ferry scout. Ranger outfit, sandy short hair, dagger.
-    ivo = compose('male_ranger', face='male_face_02', hair='male_hair_05', outfit_fx=[rule(GREEN, to_hue(180, 0.45, 0.85))])  # green -> river teal
+    # Ivo: ferry scout. Ranger outfit in river teal, sandy short hair, dagger.
+    ivo = compose('male_ranger', face='male_face_02', hair='male_hair_05', outfit_fx=[rule(GREEN, to_hue(180, 0.55, 0.9))])
     paint(ivo, dagger_overlay(190, 220))
+    keep('ivo', ivo)
     save_closeup('ivo', pixelize(ivo, 120))
-    save_portrait('ivo', ivo, (0.22, 0.0, 0.78, 0.38))
+    save_portrait('ivo', ivo, HEADBOX)
 
     # Tala: armored axe guard (future chapter).
     tala = compose('female_warrior', face='female_face_06', hair='female_hair_04', outfit_fx=[rule(CAPE, to_hue(30, 0.5, 0.6))])
     paint(tala, helmet((170, 175, 185), crest=(200, 60, 40), visor=False))
+    keep('tala', tala)
     save_closeup('tala', pixelize(tala, 120))
-    save_portrait('tala', tala, (0.22, 0.0, 0.78, 0.38))
+    save_portrait('tala', tala, HEADBOX)
 
     # Venn: winged flanker (future chapter).
     venn = compose('male_monk', face='male_face_03', hair='male_hair_02')
@@ -352,47 +414,72 @@ def composed_characters():
         for k in range(4):
             wd.line((128 + side * (40 + k * 20), 100 + k * 10, 128 + side * (90 + k * 8), 170 + k * 6), fill=(180, 190, 210), width=3)
     wings.alpha_composite(venn)
+    keep('venn', wings)
     save_closeup('venn', pixelize(wings, 124))
-    save_portrait('venn', venn, (0.22, 0.0, 0.78, 0.38))
+    save_portrait('venn', venn, HEADBOX)
 
-    # ---- Veyran Empire: crimson and black with bronze helmets
-    def veyran(outfit, weapon=None, hairname='male_hair_01', facename='male_face_01', helm=True):
-        im = compose(outfit, face=facename, hair=hairname, outfit_fx=[rule(CAPE, to_hue(355, 0.8, 0.7)), rule(GREEN, to_hue(355, 0.65, 0.55)), rule(BLUE, to_hue(0, 0.1, 0.35))])
-        if helm: paint(im, helmet((150, 105, 50), crest=(170, 30, 40)))
-        if weapon: paint(im, weapon)
-        return im
+    # ---- Veyran Empire. Shared crimson team colour, but every type has its own silhouette and main colour:
+    # soldier = steel helmet + round shield; spearman = bronze cone helmet + long spear;
+    # archer = crimson hood + bow; hunter = dark green cloak, face mask, dagger.
+    def veyran(outfit, hairname='male_hair_01', facename='male_face_01'):
+        return compose(outfit, face=facename, hair=hairname, outfit_fx=[rule(CAPE, to_hue(355, 0.85, 0.75)), rule(GREEN, to_hue(355, 0.7, 0.55)), rule(BLUE, to_hue(0, 0.1, 0.35))])
     soldier = veyran('male_warrior')
-    save_closeup('soldier', pixelize(soldier, 118)); save_portrait('soldier', soldier, (0.22, 0.0, 0.78, 0.38))
-    spear = veyran('male_warrior', spear_overlay(212, 30, 300))
-    save_closeup('spearman', pixelize(spear, 122))
-    archer = veyran('male_ranger', None, helm=False)
-    paint(archer, hood((120, 24, 34)))
-    save_closeup('archer', pixelize(archer, 118)); save_portrait('archer', archer, (0.22, 0.0, 0.78, 0.38))
-    hunter = compose('female_ranger', face='female_face_02', hair='female_hair_03', outfit_fx=[rule(GREEN, to_hue(150, 0.25, 0.38)), rule(CAPE, to_hue(355, 0.8, 0.75))])
-    paint(hunter, dagger_overlay(186, 214))
-    save_closeup('hunter', pixelize(hunter, 118)); save_portrait('hunter', hunter, (0.22, 0.0, 0.78, 0.38))
-    pell = compose('male_warrior', face='male_face_05', hair='male_hair_03', outfit_fx=[rule(CAPE, to_hue(355, 0.6, 0.6))])
-    save_portrait('pell', pell, (0.22, 0.0, 0.78, 0.38))
+    paint(soldier, helmet((172, 178, 190), crest=(190, 30, 40)))
+    paint(soldier, shield_overlay(70, 186, 40, (170, 28, 36), emblem=(230, 190, 80)))
+    keep('soldier', soldier)
+    save_closeup('soldier', pixelize(soldier, 118)); save_portrait('soldier', soldier, HEADBOX)
 
-    # ---- The Order of the Open Eye: white and gold, violet eye
-    def order(outfit, face, hairn):
-        return compose(outfit, face=face, hair=hairn, outfit_fx=[rule(BLUE, desat(0.06, 1.6)), rule(CAPE, to_hue(275, 0.5, 0.8)), rule(GREEN, desat(0.08, 1.4))])
+    spear = veyran('male_warrior', facename='male_face_03')
+    paint(spear, cone_helmet((176, 124, 56), plume=(190, 30, 40)))
+    paint(spear, spear_overlay(214, 30, 310))
+    keep('spearman', spear)
+    save_closeup('spearman', pixelize(spear, 122))
+
+    archer = veyran('male_ranger', facename='male_face_05')
+    paint(archer, hood((150, 26, 40)))
+    paint(archer, bow_overlay(206, 110, 270))
+    keep('archer', archer)
+    save_closeup('archer', pixelize(archer, 118)); save_portrait('archer', archer, HEADBOX)
+
+    hunter = compose('female_ranger', face='female_face_02', hair='female_hair_03',
+                     outfit_fx=[rule(GREEN, to_hue(105, 0.5, 0.42)), rule(CAPE, to_hue(355, 0.85, 0.75)), rule(GOLD, to_hue(30, 0.5, 0.5))])
+    paint(hunter, mask_band())
+    paint(hunter, dagger_overlay(186, 214))
+    paint(hunter, dagger_overlay(52, 214))
+    keep('hunter', hunter)
+    save_closeup('hunter', pixelize(hunter, 118)); save_portrait('hunter', hunter, HEADBOX)
+
+    pell = compose('male_warrior', face='male_face_05', hair='male_hair_03', outfit_fx=[rule(CAPE, to_hue(30, 0.35, 0.55))])  # deserter: faded brown, no helmet
+    keep('pell', pell)
+    save_portrait('pell', pell, HEADBOX)
+
+    # ---- The Order of the Open Eye: acolytes in white and gold, wardens in dark iron, the Extractor in violet.
+    def order(outfit, face, hairn, fx=None):
+        return compose(outfit, face=face, hair=hairn, outfit_fx=fx or [rule(BLUE, desat(0.06, 1.6)), rule(CAPE, to_hue(275, 0.5, 0.8)), rule(GREEN, desat(0.08, 1.4))])
     acolyte = order('male_mage', 'male_face_06', 'male_hair_06')
-    paint(acolyte, hood((236, 232, 220)))
+    paint(acolyte, hood((238, 234, 222)))
     paint(acolyte, staff_overlay(206, 120, 300, (170, 110, 230)))
-    save_closeup('acolyte', pixelize(acolyte, 118)); save_portrait('acolyte', acolyte, (0.22, 0.0, 0.78, 0.38))
-    warden = order('male_warrior', 'male_face_01', 'male_hair_01')
-    paint(warden, helmet((228, 222, 205), eye=(180, 120, 240)))
+    keep('acolyte', acolyte)
+    save_closeup('acolyte', pixelize(acolyte, 118)); save_portrait('acolyte', acolyte, HEADBOX)
+
+    warden = order('male_warrior', 'male_face_01', 'male_hair_01',
+                   fx=[rule(CAPE, to_hue(275, 0.55, 0.7)), rule((0, 360, 0.0), desat(0.15, 0.55)), rule(GOLD, to_hue(45, 0.6, 0.9))])
+    paint(warden, helmet((84, 88, 104), eye=(190, 130, 255)))
+    paint(warden, shield_overlay(70, 186, 42, (60, 62, 76), rim=(150, 120, 210), emblem=(190, 130, 255)))
     paint(warden, spear_overlay(214, 30, 300, head=(220, 190, 90)))
-    save_closeup('warden', pixelize(warden, 122)); save_portrait('warden', warden, (0.22, 0.0, 0.78, 0.38))
-    ext = order('female_mage', 'female_face_05', 'female_hair_01')
+    keep('warden', warden)
+    save_closeup('warden', pixelize(warden, 122)); save_portrait('warden', warden, HEADBOX)
+
+    ext = order('female_mage', 'female_face_05', 'female_hair_01',
+                fx=[rule(BLUE, to_hue(282, 0.7, 0.5)), rule(CAPE, to_hue(45, 0.7, 0.95)), rule(GREEN, to_hue(282, 0.6, 0.45))])
     ed = ImageDraw.Draw(ext)
-    ed.polygon([(86, 46), (128, -30 + 30), (172, 46)], fill=(240, 236, 226), outline=OUTLINE[:3])  # tall mitre
-    ed.ellipse((114, 14, 142, 34), fill=(170, 110, 240), outline=OUTLINE[:3], width=2)
-    ed.ellipse((124, 20, 132, 28), fill=(40, 10, 60))
-    paint(ext, staff_overlay(214, 80, 310, (190, 120, 255)))
+    ed.polygon([(84, 50), (128, -6), (172, 50)], fill=(236, 196, 80), outline=OUTLINE[:3])  # gold mitre
+    ed.ellipse((112, 14, 144, 38), fill=(255, 245, 220), outline=OUTLINE[:3], width=2)
+    ed.ellipse((122, 20, 134, 32), fill=(170, 60, 230))
+    paint(ext, staff_overlay(214, 70, 310, (200, 120, 255)))
     big = Image.new('RGBA', (256, 330), (0, 0, 0, 0)); big.alpha_composite(ext, (0, 10))
-    save_closeup('extractor', pixelize(big, 132)); save_portrait('extractor', ext, (0.22, 0.02, 0.78, 0.38))
+    keep('extractor', big)
+    save_closeup('extractor', pixelize(big, 132)); save_portrait('extractor', ext, HEADBOX)
 
     # ---- Lucifer: black robe, white hair, ember eyes, ruined black wings. Built from the mage silhouette.
     luc = compose('male_mage', face='male_face_06', hair='male_hair_06',
@@ -409,22 +496,29 @@ def composed_characters():
     wl.alpha_composite(luc, (22, 6))
     ld = ImageDraw.Draw(wl)
     for ex in (128, 152):  # ember eyes
-        ld.rectangle((ex - 4 + 22 - 22, 86, ex + 2, 90), fill=(255, 90, 50))
-    lfig = pixelize(wl, 132)
-    save_closeup('lucifer', lfig)
+        ld.rectangle((ex - 4, 86, ex + 2, 90), fill=(255, 90, 50))
+    keep('lucifer', wl)
+    save_closeup('lucifer', pixelize(wl, 132))
     lp = Image.new('RGBA', (256, 320), (0, 0, 0, 0)); lp.alpha_composite(luc)
-    save_portrait('lucifer', lp, (0.22, 0.0, 0.78, 0.38))
+    save_portrait('lucifer', lp, HEADBOX)
 
-    # ---- townsfolk portraits (neutral bodies + clothing paint)
-    def towns(body, face, hairn, fn, key):
-        im = compose(body=body, face=face, hair=hairn)
-        paint(im, fn)
-        save_portrait(key, im, (0.22, 0.0, 0.78, 0.38))
-    towns('female_skin_03', 'female_face_04', 'female_hair_02', lambda d: d.rectangle((96, 18, 160, 44), fill=(245, 245, 240), outline=OUTLINE[:3], width=3), 'baker')
-    towns('male_skin_05', 'male_face_03', 'male_hair_06', lambda d: None, 'priest')
-    towns('male_skin_02', 'male_face_05', 'male_hair_03', lambda d: None, 'merchant')
-    towns('male_skin_04', 'male_face_02', 'male_hair_05', lambda d: d.ellipse((60, 14, 196, 44), fill=(220, 190, 110), outline=OUTLINE[:3], width=3), 'ferryman')
-    towns('female_skin_01', 'female_face_03', 'female_hair_05', lambda d: None, 'villager')
+    # ---- Bellford townsfolk: full figures (map sprites) and matching portraits
+    def towns(key, outfit, face, hairn, fx=None, hfx=None, fn=None, portrait=True):
+        im = compose(outfit, face=face, hair=hairn, outfit_fx=fx, hair_fx=hfx)
+        if fn: paint(im, fn)
+        keep(key, im)
+        if portrait: save_portrait(key, im, HEADBOX)
+        return im
+    WHITE = [rule((0, 360, 0.0), desat(0.05, 1.5))]
+    grey_hair = [(0, 360, 0.0, lambda h, s, v: (h, s * 0.1, np.minimum(1, v * 1.3 + 0.2)))]
+    towns('baker', 'female_monk', 'female_face_04', 'female_hair_02', fx=[rule((0, 360, 0.0), to_hue(30, 0.35, 0.9))], fn=lambda d: (apron(d), chef_hat(d)))
+    towns('priest', 'male_mage', 'male_face_03', 'male_hair_06', fx=[rule(BLUE, desat(0.05, 1.6)), rule(GOLD, to_hue(48, 0.7, 1.0))], hfx=grey_hair)
+    towns('merchant', 'male_ranger', 'male_face_05', 'male_hair_03', fx=[rule(GREEN, to_hue(285, 0.5, 0.7)), rule(CAPE, to_hue(45, 0.7, 0.9))], fn=cap((120, 60, 150)))
+    towns('guard', 'male_warrior', 'male_face_02', 'male_hair_01', fx=[rule(CAPE, to_hue(215, 0.65, 0.85))], fn=helmet((150, 160, 180), crest=(40, 90, 200), visor=False), portrait=False)
+    towns('villager', 'female_ranger', 'female_face_03', 'female_hair_05', fx=[rule(GREEN, to_hue(28, 0.55, 0.85)), rule(CAPE, to_hue(200, 0.4, 0.8))])
+    towns('villager2', 'male_monk', 'male_face_04', 'male_hair_02', fx=[rule((0, 360, 0.15), to_hue(165, 0.4, 0.75))], portrait=False)
+    towns('ferryman', 'male_ranger', 'male_face_02', 'male_hair_05', fx=[rule(GREEN, to_hue(32, 0.45, 0.6))], hfx=grey_hair, fn=straw_hat)
+    towns('kid', 'male_ranger', 'male_face_01', 'male_hair_03', fx=[rule(GREEN, to_hue(10, 0.55, 0.85))], portrait=False)
 
 
 # --------------------------------------------------------------------------- 3. procedural map sprites (32x32, 4 dirs x 4 frames)
@@ -651,12 +745,97 @@ def add_outline_inplace(im):
     return Image.fromarray(a, 'RGBA')
 
 
+SP = 48  # map sprite frame size
+
+
+def shrink(fig, w, h, colors=24):
+    """Premultiplied box downscale + punchier colour + small palette + 1px dark outline."""
+    arr = np.array(fig.convert('RGBA')).astype(np.float32) / 255
+    arr[..., :3] *= arr[..., 3:4]
+    pm = Image.fromarray((arr * 255).astype(np.uint8), 'RGBA').resize((w, h), Image.BOX)
+    a = np.array(pm).astype(np.float32)
+    alpha = a[..., 3:4] / 255
+    rgb = np.where(alpha > 0, a[..., :3] / np.maximum(alpha, 1e-6), 0)
+    im = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), 'RGB')
+    im = ImageEnhance.Color(im).enhance(1.35)
+    im = ImageEnhance.Contrast(im).enhance(1.15)
+    q = im.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
+    res = Image.fromarray(np.dstack([np.array(q), ((alpha[..., 0] > 0.45) * 255).astype(np.uint8)]), 'RGBA')
+    return add_outline(res)
+
+
+def back_view(img):
+    """Approximate the back: the head becomes hair, the body a little darker."""
+    a = np.array(img).astype(np.int32)
+    solid = a[..., 3] > 0
+    ys = np.where(solid.any(1))[0]
+    top, bot = ys[0], ys[-1]
+    head_end = top + int((bot - top) * 0.3)
+    hair_rows = a[top:top + max(2, (head_end - top) // 3)]
+    m = (hair_rows[..., 3] > 0) & (hair_rows[..., :3].sum(-1) > 60)
+    hair = np.median(hair_rows[m][:, :3], axis=0) if m.any() else np.array([60, 40, 30])
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    skin = (r > 120) & (r > g + 12) & (g > b) & (r - b > 35) & (r - b < 130)
+    for y in range(top, head_end + 1):
+        row = skin[y] & solid[y]
+        a[y, row, :3] = hair
+    body = solid.copy(); body[:head_end + 1] = False
+    a[body, :3] = (a[body, :3] * 0.82).astype(np.int32)
+    a[np.array(img)[..., :3].sum(-1) < 70] = np.array(img)[np.array(img)[..., :3].sum(-1) < 70]  # keep outline
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
+
+
+def frame_of(img, bob=0, swap_legs=False):
+    c = Image.new('RGBA', (SP, SP), (0, 0, 0, 0))
+    im = img
+    if swap_legs:
+        im = img.copy()
+        cut = int(img.height * 0.72)
+        legs = img.crop((0, cut, img.width, img.height)).transpose(Image.FLIP_LEFT_RIGHT)
+        im.paste((0, 0, 0, 0), (0, cut, img.width, img.height))
+        im.alpha_composite(legs, (0, cut))
+    c.alpha_composite(im, ((SP - im.width) // 2, SP - 1 - im.height - bob))
+    return c
+
+
+SPRITE_H = {'kid': 32, 'extractor': 46, 'brann': 46, 'lucifer': 46, 'venn': 44}
+SIDE_VIEW = {'brann'}  # already drawn in profile, facing right
+
+
+def hires_sprite(key):
+    fig = bbox_crop(HIRES[key].convert('RGBA'))
+    th = SPRITE_H.get(key, 42)
+    s = min(th / fig.height, (SP - 2) / fig.width)
+    w, h = max(1, round(fig.width * s)), max(1, round(fig.height * s))
+    front = shrink(fig, w, h)
+    if key in SIDE_VIEW:
+        right = front; down = front; up = back_view(front)
+    else:
+        down = front
+        side = shrink(fig, max(1, round(w * 0.8)), h)
+        right = side
+        up = back_view(front)
+    left = right.transpose(Image.FLIP_LEFT_RIGHT)
+    rows = {'down': down, 'left': left, 'right': right, 'up': up}
+    sheet = Image.new('RGBA', (SP * 4, SP * 4), (0, 0, 0, 0))
+    for r, d in enumerate(('down', 'left', 'right', 'up')):
+        img = rows[d]
+        frames = [frame_of(img), frame_of(img, 1), frame_of(img), frame_of(img, 1, swap_legs=key not in SIDE_VIEW)]
+        for f, fr in enumerate(frames):
+            sheet.alpha_composite(fr, (f * SP, r * SP))
+    return sheet
+
+
 def map_sprites():
     for key, p in SPRITES.items():
-        sheet = Image.new('RGBA', (32 * 4, 32 * 4), (0, 0, 0, 0))
-        for r, d in enumerate(('down', 'left', 'right', 'up')):
-            for f in range(4):
-                sheet.alpha_composite(draw_sprite(p, d, f), (f * 32, r * 32))
+        if key in HIRES:
+            sheet = hires_sprite(key)
+        else:  # fallback: old procedural 32px sprite, centred in a 48px frame
+            sheet = Image.new('RGBA', (SP * 4, SP * 4), (0, 0, 0, 0))
+            for r, d in enumerate(('down', 'left', 'right', 'up')):
+                for f in range(4):
+                    spr = draw_sprite(p, d, f)
+                    sheet.alpha_composite(spr, (f * SP + 8, r * SP + 16))
         sheet.save(out(f'sprites/{key}.png'))
         manifest['sprites'].append(key)
 
@@ -679,96 +858,162 @@ def noise_fill(img, base, var, density=0.25, seed=0):
                 px[x, y] = c
 
 
+# Terrain is painted darker and muted so the characters stand out, lit from the top-left.
+# Tall and sunken tiles get extra depth (shadows, front faces, banks) from the game engine.
+def speckle(d, r, n, box, cols, size=1):
+    x0, y0, x1, y1 = box
+    for _ in range(n):
+        x, y = r.randrange(x0, x1), r.randrange(y0, y1)
+        d.rectangle((x, y, x + size - 1, y + size - 1), fill=hexc(r.choice(cols)))
+
+
 def tile_grass(seed=0, variant=False):
-    im = Image.new('RGBA', (T, T), hexc('#5d9b3c'))
-    noise_fill(im, hexc('#5d9b3c'), 0.12, 0.35, seed)
+    im = Image.new('RGBA', (T, T), hexc('#4b7536'))
+    noise_fill(im, hexc('#4b7536'), 0.10, 0.45, seed)
     r = random.Random(seed + 100)
     d = ImageDraw.Draw(im)
-    for _ in range(7 if variant else 4):
-        x, y = r.randrange(2, 30), r.randrange(3, 30)
-        d.line((x, y, x, y - 2), fill=hexc('#3f7a2a')); d.point((x + 1, y - 1), fill=hexc('#7fbf55'))
+    for _ in range(8 if variant else 5):
+        x, y = r.randrange(2, 30), r.randrange(4, 30)
+        d.line((x, y, x - 1, y - 3), fill=hexc('#2f5224')); d.line((x + 1, y, x + 2, y - 3), fill=hexc('#2f5224'))
+        d.point((x - 1, y - 3), fill=hexc('#6f9c4c'))
     if variant:
         for _ in range(3):
             x, y = r.randrange(3, 29), r.randrange(3, 29)
-            d.point((x, y), fill=hexc('#f4e070') if r.random() < 0.5 else hexc('#ffffff'))
+            d.point((x, y), fill=hexc('#e8d070') if r.random() < 0.5 else hexc('#e8e8e0'))
     return im
 
 
 def tile_road():
-    im = Image.new('RGBA', (T, T), hexc('#b59565'))
-    noise_fill(im, hexc('#b59565'), 0.1, 0.4, 3)
+    im = Image.new('RGBA', (T, T), hexc('#9a7c55'))
+    noise_fill(im, hexc('#9a7c55'), 0.09, 0.5, 3)
     d = ImageDraw.Draw(im)
     r = random.Random(5)
-    for _ in range(6):
-        x, y = r.randrange(1, 30), r.randrange(1, 30)
-        d.rectangle((x, y, x + 1, y), fill=hexc('#8a7048'))
-    return im
-
-
-def tile_cobble():
-    im = Image.new('RGBA', (T, T), hexc('#7d7a80'))
-    d = ImageDraw.Draw(im)
-    r = random.Random(11)
-    for row in range(4):
-        off = 4 if row % 2 else 0
-        for col in range(-1, 4):
-            x = col * 9 + off; y = row * 8
-            c = shade(hexc('#a7a3a8'), r.uniform(0.85, 1.1))
-            d.rounded_rectangle((x + 1, y + 1, x + 8, y + 7), 2, fill=c, outline=hexc('#5c5960'))
+    d.line((0, 9, 31, 9), fill=hexc('#856a46')); d.line((0, 22, 31, 22), fill=hexc('#856a46'))  # wheel ruts
+    speckle(d, r, 7, (1, 1, 30, 30), ['#6e573a', '#b39670'], 2)
     return im
 
 
 def tile_floor():
-    im = Image.new('RGBA', (T, T), hexc('#4a4550'))
+    im = Image.new('RGBA', (T, T), hexc('#2e2a34'))
     d = ImageDraw.Draw(im)
     r = random.Random(13)
-    for (x, y, w, h) in ((0, 0, 16, 16), (16, 0, 16, 16), (0, 16, 16, 16), (16, 16, 16, 16)):
-        c = shade(hexc('#5e5866'), r.uniform(0.85, 1.1))
-        d.rectangle((x + 1, y + 1, x + w - 1, y + h - 1), fill=c)
-        d.line((x + 1, y + 1, x + w - 2, y + 1), fill=shade(c, 1.2))
+    for (x, y) in ((0, 0), (16, 0), (0, 16), (16, 16)):
+        c = shade(hexc('#4c4754'), r.uniform(0.88, 1.08))
+        d.rectangle((x + 1, y + 1, x + 15, y + 15), fill=c)
+        d.line((x + 1, y + 1, x + 14, y + 1), fill=shade(c, 1.22)); d.line((x + 1, y + 1, x + 1, y + 14), fill=shade(c, 1.12))
+        d.line((x + 1, y + 15, x + 15, y + 15), fill=shade(c, 0.7))
     return im
 
 
 def tile_bridge():
-    im = Image.new('RGBA', (T, T), (0, 0, 0, 0))
-    base = tile_water(0)
-    im.alpha_composite(base)
+    im = tile_water(0)
     d = ImageDraw.Draw(im)
     for i in range(8):
         x = i * 4
-        d.rectangle((x, 3, x + 3, 28), fill=shade(hexc('#9a6a3a'), 1 + (i % 2) * 0.12), outline=hexc('#5a3a1a'))
-    d.rectangle((0, 1, 31, 3), fill=hexc('#6a4626')); d.rectangle((0, 28, 31, 30), fill=hexc('#6a4626'))
+        d.rectangle((x, 3, x + 3, 28), fill=shade(hexc('#8a5e34'), 1 + (i % 2) * 0.12), outline=hexc('#4a3018'))
+    d.rectangle((0, 1, 31, 3), fill=hexc('#5a3c20')); d.rectangle((0, 28, 31, 31), fill=hexc('#3a2614'))
     return im
 
 
 def tile_woods(seed=0):
+    """Dense dark canopy: unmistakably 'forest', with trunks and shade at the base."""
     im = tile_grass(seed + 20)
     d = ImageDraw.Draw(im)
+    d.rectangle((0, 22, 31, 31), fill=hexc('#2c4a22'))
     r = random.Random(seed)
-    for (cx, cy, rad) in ((9, 11, 8), (22, 9, 8), (16, 21, 9)):
+    for (tx) in (7, 17, 26):
+        d.rectangle((tx - 1, 21, tx + 1, 29), fill=hexc('#4a2e18'))
+    for (cx, cy, rad) in ((7, 12, 9), (24, 10, 9), (16, 7, 9), (15, 17, 9), (4, 21, 6), (28, 20, 6)):
         cx += r.randint(-1, 1); cy += r.randint(-1, 1)
-        d.rectangle((cx - 1, cy + rad - 3, cx + 1, cy + rad + 2), fill=hexc('#5a3a20'))
-        d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad - 2), fill=hexc('#2f6a2a'), outline=hexc('#1c4018'))
-        d.ellipse((cx - rad + 3, cy - rad + 2, cx + 1, cy - 2), fill=hexc('#4a8a3a'))
+        d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad - 1), fill=hexc('#1f4420'), outline=hexc('#122a12'))
+    for (cx, cy, rad) in ((7, 12, 9), (24, 10, 9), (16, 7, 9), (15, 17, 9)):
+        d.ellipse((cx - rad + 2, cy - rad + 1, cx + 1, cy - 1), fill=hexc('#2f6230'))
+        d.ellipse((cx - rad + 4, cy - rad + 2, cx - 2, cy - 4), fill=hexc('#4a8240'))
+    return im
+
+
+def tile_water(frame=0, deep='#1d4670', light='#3f7bb4'):
+    im = Image.new('RGBA', (T, T), hexc(deep))
+    d = ImageDraw.Draw(im)
+    for i in range(6):
+        y = (i * 6 + frame * 3) % 32
+        x = (i * 11 + frame * 4) % 27
+        d.line((x, y, x + 5, y), fill=hexc(light))
+        d.point((x + 2, y - 1), fill=hexc('#9cc6ee'))
+    return im
+
+
+def tile_ford(frame=0):
+    im = tile_water(frame, '#3f7aa8', '#78b0dc')
+    d = ImageDraw.Draw(im)
+    for (x, y) in ((4, 5), (18, 3), (11, 15), (24, 19), (5, 24), (18, 26)):
+        d.ellipse((x, y, x + 6, y + 4), fill=hexc('#9a9488'), outline=hexc('#4a463e'))
+        d.line((x + 1, y + 1, x + 3, y + 1), fill=hexc('#c8c2b4'))
+    return im
+
+
+def tile_wall():
+    im = Image.new('RGBA', (T, T), hexc('#25212c'))
+    d = ImageDraw.Draw(im)
+    for row in range(4):
+        off = 8 if row % 2 else 0
+        for col in range(-1, 3):
+            x = col * 16 + off; y = row * 8
+            d.rectangle((x + 1, y + 1, x + 15, y + 7), fill=hexc('#544c64'), outline=hexc('#1b1822'))
+            d.line((x + 2, y + 1, x + 14, y + 1), fill=hexc('#6e6684'))
+    return im
+
+
+def tile_cobble():
+    """Warm, large flagstones: calm enough that units and objects stand out on the town square."""
+    im = Image.new('RGBA', (T, T), hexc('#6c645a'))
+    d = ImageDraw.Draw(im)
+    r = random.Random(11)
+    for row in range(3):
+        off = 6 if row % 2 else 0
+        y = row * 11
+        for col in range(-1, 3):
+            x = col * 13 + off
+            c = shade(hexc('#9a9080'), r.uniform(0.92, 1.05))
+            d.rounded_rectangle((x + 1, y + 1, x + 12, y + 10), 2, fill=c)
+            d.line((x + 2, y + 1, x + 10, y + 1), fill=shade(c, 1.1))
+            d.line((x + 2, y + 10, x + 11, y + 10), fill=shade(c, 0.82))
     return im
 
 
 def tile_hill():
+    """Raised rocky ground: grassy top lit from the top-left, grey-brown rock face to the south."""
     im = tile_grass(41)
     d = ImageDraw.Draw(im)
-    d.ellipse((2, 6, 30, 30), fill=hexc('#8a9a4a'), outline=hexc('#5a6a2a'))
-    d.ellipse((6, 8, 24, 20), fill=hexc('#a8b860'))
-    d.arc((2, 6, 30, 30), 20, 160, fill=hexc('#4a5a22'), width=2)
+    d.polygon([(1, 27), (2, 12), (8, 4), (24, 4), (30, 11), (31, 27)], fill=hexc('#6b5a44'))     # rock face
+    for (x0, y0, x1, y1) in ((4, 20, 11, 25), (13, 21, 21, 26), (23, 19, 29, 25)):
+        d.rectangle((x0, y0, x1, y1), fill=hexc('#7f6e56'), outline=hexc('#463a2c'))             # boulders in the face
+        d.line((x0 + 1, y0 + 1, x1 - 1, y0 + 1), fill=hexc('#a08c70'))
+    d.polygon([(2, 17), (3, 11), (9, 5), (23, 5), (29, 10), (30, 17)], fill=hexc('#6e8a3e'))     # grassy top
+    d.polygon([(6, 13), (10, 7), (20, 7), (25, 11), (24, 13)], fill=hexc('#88a650'))             # sunlit crest
+    d.line((2, 17, 30, 17), fill=hexc('#3e4a22'))
+    d.line((2, 12, 8, 4), fill=hexc('#b0c878'))                                                   # rim light
+    d.line((1, 27, 31, 27), fill=hexc('#241e14'), width=2)
     return im
 
 
 def tile_steps():
-    im = tile_cobble()
+    im = Image.new('RGBA', (T, T), hexc('#6c645a'))
     d = ImageDraw.Draw(im)
     for i in range(4):
         y = i * 8
-        d.rectangle((0, y, 31, y + 6), fill=shade(hexc('#b8b0a8'), 1 - i * 0.07))
-        d.line((0, y + 7, 31, y + 7), fill=hexc('#5c5960'))
+        d.rectangle((0, y, 31, y + 5), fill=shade(hexc('#b4aa98'), 1 - i * 0.06))   # tread
+        d.rectangle((0, y + 6, 31, y + 7), fill=hexc('#4e483f'))                   # riser shadow
+    return im
+
+
+def tile_fountain():
+    im = Image.new('RGBA', (T, T), hexc('#8a8478'))
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 31, 31), fill=hexc('#a29a8a'), outline=hexc('#4e483f'))
+    d.rectangle((3, 3, 28, 28), fill=hexc('#26557e'), outline=hexc('#3a352e'))
+    d.rectangle((4, 4, 27, 8), fill=hexc('#173a5a'))     # rim shadow on the water
+    d.line((7, 14, 13, 14), fill=hexc('#7ab0dc')); d.line((15, 22, 23, 22), fill=hexc('#7ab0dc'))
     return im
 
 
@@ -780,37 +1025,6 @@ def tile_rubble():
         x, y = r.randrange(2, 26), r.randrange(4, 26)
         s = r.randrange(3, 7)
         d.polygon([(x, y + s), (x + s // 2, y), (x + s, y + s)], fill=hexc('#7a7380'), outline=hexc('#2e2a34'))
-    return im
-
-
-def tile_water(frame=0, deep='#2a5a9a', light='#4a8ad0'):
-    im = Image.new('RGBA', (T, T), hexc(deep))
-    d = ImageDraw.Draw(im)
-    for i in range(5):
-        y = (i * 7 + frame * 3) % 32
-        x = (i * 11 + frame * 4) % 28
-        d.line((x, y, x + 5, y), fill=hexc(light))
-        d.point((x + 2, y - 1), fill=hexc('#a8d0f4'))
-    return im
-
-
-def tile_ford(frame=0):
-    im = tile_water(frame, '#4a8ac0', '#8ac0e8')
-    d = ImageDraw.Draw(im)
-    for (x, y) in ((5, 6), (18, 4), (12, 16), (25, 20), (6, 25), (19, 27)):
-        d.ellipse((x, y, x + 5, y + 4), fill=hexc('#9a9488'), outline=hexc('#5a564e'))
-    return im
-
-
-def tile_wall():
-    im = Image.new('RGBA', (T, T), hexc('#2e2a36'))
-    d = ImageDraw.Draw(im)
-    for row in range(4):
-        off = 8 if row % 2 else 0
-        for col in range(-1, 3):
-            x = col * 16 + off; y = row * 8
-            d.rectangle((x + 1, y + 1, x + 15, y + 7), fill=hexc('#4a4458'), outline=hexc('#221e2a'))
-            d.line((x + 2, y + 1, x + 14, y + 1), fill=hexc('#5e5870'))
     return im
 
 
@@ -850,15 +1064,6 @@ def tile_stall(color='#c8302a'):
         d.rectangle((i * 8, 2, i * 8 + 7, 12), fill=hexc(color) if i % 2 == 0 else hexc('#f4f0e0'))
     d.line((0, 12, 31, 12), fill=hexc('#4a2a10'))
     d.ellipse((6, 16, 12, 21), fill=hexc('#e8b048')); d.ellipse((14, 16, 20, 21), fill=hexc('#d87a30')); d.ellipse((21, 17, 26, 21), fill=hexc('#a8c050'))
-    return im
-
-
-def tile_fountain():
-    im = tile_cobble()
-    d = ImageDraw.Draw(im)
-    d.rectangle((0, 0, 31, 31), fill=hexc('#9aa0a8'))
-    d.rectangle((3, 3, 28, 28), fill=hexc('#3a7ac0'))
-    d.line((6, 10, 12, 10), fill=hexc('#8ac0e8')); d.line((16, 20, 24, 20), fill=hexc('#8ac0e8'))
     return im
 
 
@@ -1196,13 +1401,14 @@ def build_icons():
 
 
 def copy_fonts():
-    src = ROOT / 'node_modules' / '@fontsource' / 'pixelify-sans' / 'files'
+    src = ROOT / 'node_modules' / '@fontsource' / 'atkinson-hyperlegible' / 'files'
     dst = OUT / 'fonts'
     dst.mkdir(parents=True, exist_ok=True)
     for w in ('400', '700'):
-        f = src / f'pixelify-sans-latin-{w}-normal.woff2'
-        if f.exists(): shutil.copy(f, dst / f'pixelify-{w}.woff2')
-    lic = ROOT / 'node_modules' / '@fontsource' / 'pixelify-sans' / 'LICENSE'
+        f = src / f'atkinson-hyperlegible-latin-{w}-normal.woff2'
+        if f.exists(): shutil.copy(f, dst / f'atkinson-{w}.woff2')
+    for old in dst.glob('pixelify-*.woff2'): old.unlink()
+    lic = ROOT / 'node_modules' / '@fontsource' / 'atkinson-hyperlegible' / 'LICENSE'
     if lic.exists(): shutil.copy(lic, dst / 'OFL-LICENSE.txt')
 
 
@@ -1215,14 +1421,14 @@ def preview():
     for i, k in enumerate(keys):
         s = Image.open(OUT / f'closeups/{k}.png'); sheet.alpha_composite(s.crop((0, 0, min(s.width, CW * 8), CH)), (0, i * CH))
     sheet.save(p / 'closeups.png')
-    spr = Image.new('RGBA', (128 * 6, 128 * math.ceil(len(manifest['sprites']) / 6)), hexc('#30303a'))
+    spr = Image.new('RGBA', (192 * 6, 192 * math.ceil(len(manifest['sprites']) / 6)), hexc('#30303a'))
     for i, k in enumerate(manifest['sprites']):
-        spr.alpha_composite(Image.open(OUT / f'sprites/{k}.png'), ((i % 6) * 128, (i // 6) * 128))
+        spr.alpha_composite(Image.open(OUT / f'sprites/{k}.png'), ((i % 6) * 192, (i // 6) * 192))
     spr.resize((spr.width * 2, spr.height * 2), Image.NEAREST).save(p / 'sprites.png')
     Image.open(OUT / 'tiles/tiles.png').resize((512, 512 * Image.open(OUT / 'tiles/tiles.png').height // 256), Image.NEAREST).save(p / 'tiles.png')
-    pr = Image.new('RGBA', (64 * 8, 64 * math.ceil(len(manifest['portraits']) / 8)), hexc('#30303a'))
+    pr = Image.new('RGBA', (80 * 8, 80 * math.ceil(len(manifest['portraits']) / 8)), hexc('#30303a'))
     for i, k in enumerate(manifest['portraits']):
-        pr.alpha_composite(Image.open(OUT / f'portraits/{k}.png'), ((i % 8) * 64, (i // 8) * 64))
+        pr.alpha_composite(Image.open(OUT / f'portraits/{k}.png'), ((i % 8) * 80, (i // 8) * 80))
     pr.resize((pr.width * 2, pr.height * 2), Image.NEAREST).save(p / 'portraits.png')
     bg = Image.new('RGB', (BW * 3, BH * 3))
     for i, k in enumerate(manifest['backgrounds']):
@@ -1244,4 +1450,4 @@ if __name__ == '__main__':
     copy_fonts()
     json.dump(manifest, open(out('manifest.json'), 'w'), indent=1)
     preview()
-    print('assets written:', {k: len(v) for k, v in manifest.items()})
+    print('assets written:', {k: (len(v) if hasattr(v, '__len__') else v) for k, v in manifest.items()})

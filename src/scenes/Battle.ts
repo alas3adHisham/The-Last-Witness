@@ -19,6 +19,7 @@ import { COVER, TERRAIN_NAMES } from '../sim/terrain';
 import { commitPermanent } from '../sim/campaign';
 import { coverFor, spellArea } from '../sim/combat';
 import { tileFrame } from './Boot';
+import { drawDepth } from '../ui/depth';
 import { runNodes } from './Story';
 import type { CUData, CUUnit } from './CloseUp';
 import { txt, button, panel, showLine, choose, toast, menu, COL, bar, MenuNav, type Btn } from '../ui/ui';
@@ -47,6 +48,9 @@ export class BattleScene extends Phaser.Scene {
   tele!: Phaser.GameObjects.Graphics;
   cursor!: Phaser.GameObjects.Sprite;
   sprites = new Map<string, USpr>();
+  baseLayer!: Phaser.GameObjects.Container;
+  unitLayer!: Phaser.GameObjects.Container;
+  hpLayer!: Phaser.GameObjects.Container;
   chestImgs = new Map<string, Phaser.GameObjects.Image>();
   hud!: Phaser.GameObjects.Container;
   topText!: Phaser.GameObjects.Text;
@@ -97,6 +101,9 @@ export class BattleScene extends Phaser.Scene {
     }
     this.tele = this.add.graphics(); this.world.add(this.tele);
     this.overlay = this.add.graphics(); this.world.add(this.overlay);
+    // units live in their own layers: team rings under, figures sorted by y (taller sprites overlap the row above), HP bars on top
+    this.baseLayer = this.add.container(0, 0); this.unitLayer = this.add.container(0, 0); this.hpLayer = this.add.container(0, 0);
+    this.world.add([this.baseLayer, this.unitLayer, this.hpLayer]);
     for (const u of st.units) if (u.alive) this.makeSprite(u);
     this.cursor = this.add.sprite(0, 0, 'cursor', 0).setOrigin(0).play('cursor').setVisible(false);
     this.world.add(this.cursor);
@@ -121,6 +128,7 @@ export class BattleScene extends Phaser.Scene {
       this.world.add(img);
       this.tileImgs[idx(m, x, y)] = img;
     }
+    this.drawDepthLayer();
     // animated water: swap to the alternate frame
     const waterAlt: Record<string, string> = { water: 'water_b', channel: 'channel_b', ford: 'ford_b', puddle: 'puddle_b', seal: 'seal_b' };
     let flip = false;
@@ -137,15 +145,35 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  depthG?: Phaser.GameObjects.Graphics;
+  drawDepthLayer() {
+    const m = this.st.map;
+    const g = drawDepth(this, {
+      w: m.w, h: m.h, tile: T, grid: true,
+      relief: (x, y) => {
+        const t = m.terrain[idx(m, x, y)], n = this.mapTiles[idx(m, x, y)];
+        if (t === 'wall' || ['house', 'cell', 'door'].includes(n)) return 'tall';
+        if (t === 'water') return 'sunk';
+        if (t === 'hill' || t === 'woods' || ['rubble', 'stall', 'fountain'].includes(n)) return 'low';
+        return 'flat';
+      },
+      blocked: (x, y) => { const t = m.terrain[idx(m, x, y)]; return t === 'wall' || t === 'water'; },
+    });
+    if (this.depthG) { const i = this.world.getIndex(this.depthG); this.depthG.destroy(); this.world.addAt(g, i); } else this.world.add(g);
+    this.depthG = g;
+  }
+
+  override update() { this.unitLayer?.sort('y'); }
+
   makeSprite(u: Unit) {
     const key = this.textures.exists('spr_' + u.sprite) ? u.sprite : 'soldier';
     const col = u.side === 'ally' ? 0x4a8cff : u.side === 'enemy' ? 0xff4a4a : 0xf2c84b;
-    const base = this.add.ellipse(u.x * T + T / 2, u.y * T + T - 4, 24, 9, col, 0.55);
+    const base = this.add.ellipse(u.x * T + T / 2, u.y * T + T - 4, 28, 11, col, 0.45).setStrokeStyle(2, col, 1);
     const dir = u.side === 'enemy' ? 'left' : u.side === 'ally' ? 'right' : 'down';
     const spr = this.add.sprite(u.x * T + T / 2, u.y * T + T, 'spr_' + key, 0).setOrigin(0.5, 1);
     spr.play({ key: `${key}_${dir}`, frameRate: 3 });
     const hp = this.add.graphics();
-    this.world.add([base, spr, hp]);
+    this.baseLayer.add(base); this.unitLayer.add(spr); this.hpLayer.add(hp);
     const e: USpr = { spr, base, hp, dir };
     spr.setData('key', key);
     this.sprites.set(u.id, e);
@@ -189,7 +217,7 @@ export class BattleScene extends Phaser.Scene {
       if (!e) this.makeSprite(u);
       else {
         this.placeSprite(u);
-        e.base.setFillStyle(u.side === 'ally' ? 0x4a8cff : u.side === 'enemy' ? 0xff4a4a : 0xf2c84b, 0.55);
+        { const col = u.side === 'ally' ? 0x4a8cff : u.side === 'enemy' ? 0xff4a4a : 0xf2c84b; e.base.setFillStyle(col, 0.45).setStrokeStyle(2, col, 1); }
         e.spr.setAlpha(u.joinRound && u.joinRound > this.st.round ? 0.75 : 1);
       }
     }
@@ -265,7 +293,7 @@ export class BattleScene extends Phaser.Scene {
       g.fillStyle(ou.side === 'ally' ? 0x1d2f6a : 0x5a1d2a, 1).fillRect(x, 10, size, size);
       g.lineStyle(i === 0 ? 3 : 1, i === 0 ? 0xf2c84b : 0x8a80b0, 1).strokeRect(x, 10, size, size);
       const key = this.textures.exists('spr_' + ou.sprite) ? 'spr_' + ou.sprite : 'spr_soldier';
-      const img = this.add.image(x + size / 2, 10 + size / 2 + 4, key, 0).setScale(1.3);
+      const img = this.add.image(x + size / 2, 10 + size / 2, key, 0).setScale(0.95);
       const z = this.add.zone(x + size / 2, 10 + size / 2, size, size).setInteractive();
       z.on('pointerup', () => { this.centerOn(ou.x, ou.y); this.showUnitInfo(ou); });
       this.strip.add([g, img, z]);
@@ -853,7 +881,7 @@ export class BattleScene extends Phaser.Scene {
         case 'telegraph': this.drawTelegraphs(); Audio.play('drain'); await this.wait(400); break;
         case 'offer': await this.offerFlow(); break;
         case 'control': Audio.play('lucifer'); toast(this, `Control ${e.value}${e.unlocked.length ? ` • ${e.unlocked.join(', ')} can now be requested` : ''}`, COL.violet, 2600); await this.wait(700); break;
-        case 'terrain': { const img = this.tileImgs[idx(st.map, e.x, e.y)]; img?.setFrame(tileFrame(this, this.mapTiles[idx(st.map, e.x, e.y)])); break; }
+        case 'terrain': { const img = this.tileImgs[idx(st.map, e.x, e.y)]; img?.setFrame(tileFrame(this, this.mapTiles[idx(st.map, e.x, e.y)])); this.drawDepthLayer(); break; }
         case 'stay': break;
         case 'outcome': break;
       }

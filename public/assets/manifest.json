@@ -90,8 +90,8 @@
   "baker",
   "priest",
   "merchant",
-  "ferryman",
-  "villager"
+  "villager",
+  "ferryman"
  ],
  "sprites": [
   "lead_m",
@@ -220,5 +220,6 @@
   "icon_back",
   "icon_menu",
   "icon_talk"
- ]
+ ],
+ "spriteSize": 48
 }

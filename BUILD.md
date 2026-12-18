@@ -37,6 +37,38 @@ Chapter 1 *Small Change* is playable from a new game to the chapter-end screen. 
   persistent-storage request, GitHub Pages workflow.
 * **Assets**: generated from the supplied art by `tools/build_assets.py` (see CREDITS.md).
 
+### Art and readability upgrade (2026-12-18)
+* **Map sprites** are 48×48 (were 32×32), built from the full-resolution character art instead of
+  procedural figures: front view, an approximate back view, a narrowed side view (mirrored for left), and
+  walk frames. Characters are about 42 px tall on a 32 px tile, so they overlap the row above, and each
+  map sorts its units by y.
+* **Enemies redesigned so each type has its own silhouette and main colour**:
+  * Veyran soldier: steel helmet and a round red shield.
+  * Spearman: bronze cone helmet and a long spear.
+  * Archer: crimson hood and a bow.
+  * Hunter: dark green, with a face mask and twin daggers.
+  * Order acolyte: white hood and a violet staff.
+  * Warden: dark iron, a violet-eye helmet, a shield and a gold spear.
+  * Extractor: violet robe and a gold eye mitre, drawn larger.
+* **Townsfolk** are full composed figures with matching portraits:
+  * Baker: apron and cap.
+  * Priest: white and gold.
+  * Merchant: purple, with a cap.
+  * Guard: blue, with a helmet.
+  * Ferryman: straw hat.
+  * Kid: smaller than the others.
+* **Portraits** are 80×80 (were 64×64) and cropped at fixed head coordinates.
+* **Terrain**:
+  * Repainted darker and muted so units stand out.
+  * Woods are a dense dark canopy; hills are raised grassy rock with a cliff face.
+  * The town square has calmer flagstones; the steps and fountain are shaded.
+  * A depth pass (`src/ui/depth.ts`), shared by battle and town, adds cast shadows from tall and low
+    tiles, front faces on walls and houses, and inner shadows on water banks.
+  * Every tile a unit can't enter gets a dark outline, and the battle map gets a faint grid.
+* **Team markers**: a stronger ring (filled, with a solid outline) under every unit.
+* **Font**: Atkinson Hyperlegible (designed for legibility, OFL) replaces Pixelify Sans. Text is rendered
+  at 2× resolution with smooth filtering.
+
 ## Test results (actual runs in this container)
 
 ### Unit tests: `npm test` → 44 / 44 passed

@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { Audio } from '../audio/audio';
 
-export const FONT = 'Pixelify, "Courier New", monospace';
+export const FONT = 'Atkinson, "Segoe UI", Roboto, Arial, sans-serif';
 export const COL = {
   fill: 0x15112a, fill2: 0x221b40, frame: 0xe9dcae, frameDark: 0x5a4c86, text: '#f4efe0', dim: '#a49cc4',
   gold: '#f2c84b', red: '#ff6a6a', green: '#7ef09a', blue: '#8ac8ff', violet: '#c49cff', disabled: '#6c6590',
@@ -17,6 +17,9 @@ export function txt(scene: Phaser.Scene, x: number, y: number, s: string, o: Tex
     align: o.align ?? 'left', wordWrap: o.wrap ? { width: o.wrap, useAdvancedWrap: true } : undefined,
     stroke: o.stroke ? '#0b0816' : undefined, strokeThickness: o.stroke ? 5 : 0, lineSpacing: 4,
   });
+  // crisp, smooth text even though the game itself renders pixel art with nearest-neighbour filtering
+  t.setResolution(2);
+  t.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
   if (o.origin) t.setOrigin(o.origin[0], o.origin[1]);
   return t;
 }
@@ -136,7 +139,7 @@ export function showLine(scene: Phaser.Scene, line: Line, depth = 1000): Promise
       pf.fillStyle(0x0b0816, 1).fillRect(x + 22, y + 22, 166, 166);
       pf.lineStyle(3, COL.frame, 1).strokeRect(x + 22, y + 22, 166, 166);
       root.add(pf);
-      const img = scene.add.image(x + 105, y + 105, 'portrait_' + line.p).setScale(2.5);
+      const img = scene.add.image(x + 105, y + 105, 'portrait_' + line.p).setScale(2);
       if (line.p === 'lucifer') img.setTint(0xffe0e0);
       root.add(img);
       tx = x + 210;

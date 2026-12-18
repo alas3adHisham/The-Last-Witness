@@ -8,7 +8,7 @@ import type { SlotId } from '../save/format';
 
 const CSS = `
 .tlw-html{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(11,8,22,.82);
-  font-family:Pixelify,monospace;-webkit-user-select:text;user-select:text;touch-action:auto;
+  font-family:Atkinson,Arial,sans-serif;-webkit-user-select:text;user-select:text;touch-action:auto;
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .tlw-html .box{width:min(92vw,560px);max-height:92vh;overflow:auto;box-sizing:border-box;padding:16px 18px;background:#15112a;
   border:3px solid #e9dcae;box-shadow:0 0 0 3px #5a4c86;color:#f4efe0;border-radius:10px}
@@ -18,7 +18,7 @@ const CSS = `
   border:2px solid #5a4c86;border-radius:6px;font:16px monospace}
 .tlw-html textarea{height:110px;resize:none;word-break:break-all;font-size:12px}
 .tlw-html .row{display:flex;gap:10px;margin-top:8px}
-.tlw-html button{flex:1;min-height:48px;padding:10px 6px;font:700 16px Pixelify,monospace;color:#fff;background:#221b40;border:2px solid #e9dcae;border-radius:8px}
+.tlw-html button{flex:1;min-height:48px;padding:10px 6px;font:700 16px Atkinson,Arial,sans-serif;color:#fff;background:#221b40;border:2px solid #e9dcae;border-radius:8px}
 .tlw-html button:active{background:#4a3c8a}
 .tlw-html button.warn{border-color:#ff6a6a}
 .tlw-html .msg{min-height:18px;font-size:14px;margin-top:8px;text-align:center}
