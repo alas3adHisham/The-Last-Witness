@@ -47,6 +47,24 @@
   "counter": 42,
   "tree": 43,
   "chest": 44,
-  "chest_open": 45
+  "chest_open": 45,
+  "grass_v1": 46,
+  "grass_v2": 47,
+  "grass_v3": 48,
+  "cobble_v1": 49,
+  "cobble_v2": 50,
+  "road_v1": 51,
+  "floor_v1": 52,
+  "floor_v2": 53,
+  "fringe_n": 54,
+  "fringe_s": 55,
+  "fringe_e": 56,
+  "fringe_w": 57,
+  "prop_tuft": 58,
+  "prop_rocks": 59,
+  "prop_bush": 60,
+  "prop_flowers": 61,
+  "prop_leaves": 62,
+  "prop_debris": 63
  }
 }

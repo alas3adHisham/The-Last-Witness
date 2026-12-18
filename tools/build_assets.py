@@ -1185,6 +1185,131 @@ def tile_extra():
     return t
 
 
+# ---- variety and decoration: ground variants (picked per cell by the engine), edge fringes, props
+def tile_variants():
+    t = {}
+    for i, seed in enumerate((17, 29, 43)):
+        im = tile_grass(seed, variant=(i == 1))
+        d = ImageDraw.Draw(im); r = random.Random(seed)
+        if i == 0:  # darker clover patch
+            cx, cy = r.randrange(8, 24), r.randrange(8, 24)
+            d.ellipse((cx - 8, cy - 6, cx + 8, cy + 6), fill=hexc('#416b2f'))
+            for _ in range(10):
+                x, y = cx + r.randint(-7, 7), cy + r.randint(-5, 5); d.point((x, y), fill=hexc('#5f8f45'))
+        if i == 2:  # pebbles and a bare spot
+            d.ellipse((5, 18, 17, 26), fill=hexc('#6b6a3e'))
+            for (x, y) in ((8, 20), (13, 22), (22, 9)):
+                d.ellipse((x, y, x + 3, y + 2), fill=hexc('#9a9484'), outline=hexc('#4a463c'))
+        t[f'grass_v{i + 1}'] = im
+    for i in range(2):
+        im = tile_cobble(); d = ImageDraw.Draw(im); r = random.Random(60 + i)
+        if i == 0:  # moss in the joints
+            for _ in range(14):
+                x, y = r.randrange(0, 32), r.choice((0, 11, 22)); d.point((x, y), fill=hexc('#5a7a3a')); d.point((x + 1, y), fill=hexc('#4a6a30'))
+        else:  # a cracked flag
+            d.line((5, 3, 9, 7, 7, 10), fill=hexc('#4e483f')); d.line((19, 14, 24, 19), fill=hexc('#4e483f'))
+        t[f'cobble_v{i + 1}'] = im
+    im = tile_road(); d = ImageDraw.Draw(im)
+    for (x, y) in ((6, 14), (20, 4), (25, 26)): d.ellipse((x, y, x + 3, y + 2), fill=hexc('#7a6a50'), outline=hexc('#4e4030'))
+    d.ellipse((10, 24, 18, 29), fill=hexc('#8a6e4a'))
+    t['road_v1'] = im
+    for i in range(2):
+        im = tile_floor(); d = ImageDraw.Draw(im)
+        if i == 0: d.line((3, 20, 9, 25, 14, 24), fill=hexc('#1e1a24')); d.line((20, 4, 23, 9), fill=hexc('#1e1a24'))
+        else:
+            for (x, y) in ((17, 18), (19, 19), (21, 18), (18, 20), (23, 21)): d.point((x, y), fill=hexc('#55664a'))
+        t[f'floor_v{i + 1}'] = im
+    return t
+
+
+def fringe(side):
+    """Grass spilling over the edge of a paved/dirt tile, from the given side (transparent overlay)."""
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(im); r = random.Random(ord(side))
+    for i in range(0, 32, 3):
+        L = r.randint(2, 5)
+        if side == 'n': d.line((i, 0, i + r.randint(-1, 1), L), fill=hexc('#3f6a2e')); d.point((i, L), fill=hexc('#5f8f45'))
+        if side == 's': d.line((i, 31, i + r.randint(-1, 1), 31 - L), fill=hexc('#3f6a2e')); d.point((i, 31 - L), fill=hexc('#5f8f45'))
+        if side == 'w': d.line((0, i, L, i + r.randint(-1, 1)), fill=hexc('#3f6a2e')); d.point((L, i), fill=hexc('#5f8f45'))
+        if side == 'e': d.line((31, i, 31 - L, i + r.randint(-1, 1)), fill=hexc('#3f6a2e')); d.point((31 - L, i), fill=hexc('#5f8f45'))
+    return im
+
+
+def props():
+    t = {}
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for (x, y) in ((10, 20), (14, 19), (18, 21)):
+        d.line((x, y, x - 2, y - 6), fill=hexc('#2f5224'), width=2); d.line((x, y, x + 2, y - 7), fill=hexc('#3f6a2e'), width=2); d.point((x + 2, y - 7), fill=hexc('#7fae55'))
+    t['prop_tuft'] = im
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.ellipse((9, 21, 23, 26), fill=(0, 0, 0, 70))
+    d.ellipse((10, 14, 20, 23), fill=hexc('#8a8478'), outline=hexc('#3e3a32')); d.ellipse((17, 18, 24, 24), fill=hexc('#77715f'), outline=hexc('#3e3a32'))
+    d.line((12, 16, 16, 15), fill=hexc('#b8b2a2'))
+    t['prop_rocks'] = im
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.ellipse((7, 22, 25, 28), fill=(0, 0, 0, 80))
+    d.ellipse((7, 11, 25, 26), fill=hexc('#2c5a26'), outline=hexc('#16301a')); d.ellipse((10, 12, 19, 19), fill=hexc('#447a36')); d.point((13, 14), fill=hexc('#6ea050'))
+    for (x, y) in ((11, 20), (20, 16)): d.point((x, y), fill=hexc('#d84a5a'))
+    t['prop_bush'] = im
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for (x, y, c) in ((9, 14, '#f0e070'), (16, 20, '#e8e8f0'), (22, 12, '#c070e0'), (12, 24, '#f0e070')):
+        d.line((x, y + 1, x, y + 4), fill=hexc('#3f6a2e')); d.rectangle((x - 1, y - 1, x + 1, y + 1), fill=hexc(c)); d.point((x, y), fill=hexc('#ffffff'))
+    t['prop_flowers'] = im
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for (x, y) in ((8, 10), (20, 18), (13, 24), (24, 7)):
+        d.polygon([(x, y), (x + 3, y - 1), (x + 4, y + 1), (x + 1, y + 2)], fill=hexc('#8a6a30'))
+    t['prop_leaves'] = im
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for (x, y) in ((7, 9), (21, 15), (12, 23)):
+        d.ellipse((x, y, x + 4, y + 3), fill=hexc('#5a5260'), outline=hexc('#231f28')); d.point((x + 1, y), fill=hexc('#8a8292'))
+    t['prop_debris'] = im
+    return t
+
+
+def build_deco():
+    """Larger decorations drawn as standing objects (sorted with the characters)."""
+    # tall tree: 44x60, trunk base at the bottom centre
+    im = Image.new('RGBA', (44, 60), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rectangle((19, 38, 25, 58), fill=hexc('#5a3a20'), outline=OUTLINE[:3]); d.line((20, 40, 20, 56), fill=hexc('#7a5230'))
+    d.polygon([(16, 58), (22, 52), (28, 58)], fill=hexc('#4a2e18'))
+    for (cx, cy, r, c) in ((22, 26, 19, '#1d4420'), (14, 30, 12, '#1d4420'), (30, 30, 12, '#1d4420')):
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=hexc(c), outline=hexc('#0f2410'))
+    for (cx, cy, r, c) in ((19, 21, 13, '#2e6230'), (14, 28, 8, '#2e6230'), (27, 25, 9, '#2a5a2c')):
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=hexc(c))
+    for (cx, cy, r) in ((16, 16, 7), (11, 25, 4), (25, 20, 4)):
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=hexc('#4a8a40'))
+    d.point((14, 13), fill=hexc('#7ab860')); d.point((24, 17), fill=hexc('#7ab860'))
+    d.arc((4, 12, 40, 48), 20, 160, fill=hexc('#13301a'), width=3)  # shade under the canopy
+    im.save(out('ui/deco_tree.png')); manifest['ui'].append('deco_tree')
+    # street lamp: 16x48
+    im = Image.new('RGBA', (16, 48), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rectangle((7, 12, 9, 46), fill=hexc('#2a2630'), outline=OUTLINE[:3]); d.rectangle((4, 44, 12, 47), fill=hexc('#2a2630'))
+    d.polygon([(3, 6), (13, 6), (11, 14), (5, 14)], fill=hexc('#f4d070'), outline=OUTLINE[:3]); d.rectangle((4, 3, 12, 6), fill=hexc('#2a2630'))
+    im.save(out('ui/deco_lamp.png')); manifest['ui'].append('deco_lamp')
+    # soft round shadow and a warm light glow (used with additive blending)
+    sz = 64
+    yy, xx = np.mgrid[0:sz, 0:sz]
+    rr = np.sqrt(((xx - sz / 2 + 0.5) / (sz / 2)) ** 2 + ((yy - sz / 2 + 0.5) / (sz / 2)) ** 2)
+    a = np.clip(1 - rr, 0, 1) ** 1.4
+    sh = np.zeros((sz, sz, 4), np.uint8); sh[..., 3] = (a * 255).astype(np.uint8)
+    Image.fromarray(sh, 'RGBA').save(out('ui/soft_shadow.png')); manifest['ui'].append('soft_shadow')
+    gl = np.zeros((sz, sz, 4), np.uint8); gl[..., 0] = 255; gl[..., 1] = 190; gl[..., 2] = 90; gl[..., 3] = (a ** 1.3 * 255).astype(np.uint8)
+    Image.fromarray(gl, 'RGBA').save(out('ui/glow.png')); manifest['ui'].append('glow')
+
+
+def shingles(base, dark, light, seed):
+    """Roof shingles: each row lit on top and shaded at the bottom edge, with a few odd tiles."""
+    im = Image.new('RGBA', (T, T), hexc(dark)); d = ImageDraw.Draw(im); r = random.Random(seed)
+    for row in range(4):
+        y = row * 8; off = 4 if row % 2 else 0
+        for col in range(-1, 5):
+            x = col * 8 + off
+            c = shade(hexc(base), r.uniform(0.9, 1.06))
+            d.rounded_rectangle((x, y, x + 7, y + 7), 2, fill=c)
+            d.line((x + 1, y, x + 6, y), fill=hexc(light))
+            d.line((x, y + 6, x + 7, y + 6), fill=hexc(dark)); d.line((x, y + 7, x + 7, y + 7), fill=shade(hexc(dark), 0.7))
+    return im
+
+
 def build_tiles():
     tiles = {
         'grass': tile_grass(0), 'grass2': tile_grass(5, True), 'road': tile_road(), 'cobble': tile_cobble(), 'floor': tile_floor(),
@@ -1195,6 +1320,11 @@ def build_tiles():
         'door': tile_door(), 'dooropen': tile_dooropen(), 'grate': tile_grate(), 'cell': tile_cell(), 'seal': tile_seal(0), 'seal_b': tile_seal(1),
     }
     tiles.update(tile_extra())
+    tiles['house'] = shingles('#a8483a', '#5a2018', '#d0705a', 3)
+    tiles['roofgrey'] = shingles('#6e7080', '#34343e', '#9a9cac', 4)
+    tiles.update(tile_variants())
+    for side in 'nsew': tiles['fringe_' + side] = fringe(side)
+    tiles.update(props())
     names = list(tiles.keys())
     cols = 8
     rows = math.ceil(len(names) / cols)
@@ -1446,6 +1576,7 @@ if __name__ == '__main__':
     build_backgrounds()
     build_fx()
     build_ui()
+    build_deco()
     build_icons()
     copy_fonts()
     json.dump(manifest, open(out('manifest.json'), 'w'), indent=1)

@@ -6,6 +6,7 @@ import { TOWN_ROWS, TOWN_LEGEND, townNpcs, NPC_LINES, type Npc, type Dir } from 
 import { SCRIPTS } from '../content/story';
 import { tileFrame } from './Boot';
 import { drawDepth } from '../ui/depth';
+import { drawDecor, variantOf, footShadow, addLighting, cellRand } from '../ui/decor';
 import { runNodes, heroPortrait } from './Story';
 import { txt, button, showLine, showLines, choose, toast, menu, COL, type Line } from '../ui/ui';
 import { Audio } from '../audio/audio';
@@ -34,6 +35,7 @@ export class TownScene extends Phaser.Scene {
   saveTimer: Phaser.Time.TimerEvent | null = null;
   fromDefeat = false;
   units!: Phaser.GameObjects.Container;
+  shadows!: Phaser.GameObjects.Container;
   constructor() { super('Town'); }
 
   override update() { this.units?.sort('y'); }
@@ -50,16 +52,31 @@ export class TownScene extends Phaser.Scene {
     const c = this.c;
     Audio.music(c.step === 'market' ? 'market' : c.step === 'town2' ? 'night' : 'town');
     this.world = this.add.container(0, 0).setScale(S);
+    const trees: [number, number][] = [];
     TOWN_ROWS.forEach((row, y) => [...row].forEach((ch, x) => {
       const def = TOWN_LEGEND[ch] || TOWN_LEGEND['.'];
-      if (!['grass', 'cobble', 'road', 'flowers'].includes(def.tile)) this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, ch === 'T' || ch === 'f' || ch === 'b' || ch === 'x' || ch === 'A' ? 'grass' : 'cobble')).setOrigin(0));
-      this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, def.tile)).setOrigin(0));
+      if (!['grass', 'cobble', 'road', 'flowers'].includes(def.tile)) this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, ch === 'T' || ch === 'f' || ch === 'b' || ch === 'x' || ch === 'A' ? 'grass' : 'cobble', x, y))).setOrigin(0));
+      if (ch === 'T' && this.textures.exists('deco_tree')) { trees.push([x, y]); return; }  // drawn standing, below
+      this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, def.tile, x, y))).setOrigin(0));
+    }));
+    // grass spilling over paths, and small flat props on open grass
+    const grassy = '.*Tf';
+    this.world.add(drawDecor(this, {
+      w: TOWN_ROWS[0].length, h: TOWN_ROWS.length, tile: T, density: 0.28, props: ['prop_tuft', 'prop_tuft', 'prop_flowers', 'prop_leaves'],
+      ground: (x, y) => { const ch = this.tileAt(x, y); return grassy.includes(ch) ? 'grass' : ',=v'.includes(ch) ? 'paved' : 'other'; },
+      propOk: (x, y) => this.tileAt(x, y) === '.',
+    }));
+    // a few fallen leaves on the square
+    this.world.add(drawDecor(this, {
+      w: TOWN_ROWS[0].length, h: TOWN_ROWS.length, tile: T, density: 0.1, props: ['prop_leaves'],
+      ground: () => 'other', propOk: (x, y) => this.tileAt(x, y) === ',',
     }));
     const tallTiles = ['tree', 'house', 'housewin', 'housedoor', 'sanctdoor', 'roofgrey', 'stall', 'counter'];
     this.world.add(drawDepth(this, {
       w: TOWN_ROWS[0].length, h: TOWN_ROWS.length, tile: T,
       relief: (x, y) => {
         const def = TOWN_LEGEND[this.tileAt(x, y)] || TOWN_LEGEND['.'];
+        if (def.tile === 'tree') return 'low';
         if (tallTiles.includes(def.tile)) return 'tall';
         if (def.tile === 'water' || def.tile === 'fountain') return 'sunk';
         if (!def.walk) return 'low';
@@ -67,21 +84,43 @@ export class TownScene extends Phaser.Scene {
       },
       blocked: (x, y) => !(TOWN_LEGEND[this.tileAt(x, y)] || TOWN_LEGEND['.']).walk,
     }));
+    // eaves: the roof throws a shadow onto the wall below it
+    const eaves = this.add.graphics();
+    TOWN_ROWS.forEach((row, y) => [...row].forEach((ch, x) => {
+      if ('wdDv'.includes(ch) && 'RH'.includes(this.tileAt(x, y - 1))) {
+        for (let i = 0; i < 7; i++) { eaves.fillStyle(0x000000, 0.4 * (1 - i / 7)); eaves.fillRect(x * T, y * T + i, T, 1); }
+      }
+    }));
+    this.world.add(eaves);
+    this.shadows = this.add.container(0, 0);
     this.units = this.add.container(0, 0);
-    this.world.add(this.units);
-    if (c.step === 'town2') this.world.add(this.add.rectangle(0, 0, 24 * T, 16 * T, 0x101840, 0.35).setOrigin(0));
+    this.world.add([this.shadows, this.units]);
+    for (const [x, y] of trees) {
+      this.shadows.add(this.add.image(x * T + T / 2 + 3, y * T + T - 3, 'soft_shadow').setDisplaySize(40, 14).setAlpha(0.6));
+      this.units.add(this.add.image(x * T + T / 2, y * T + T, 'deco_tree').setOrigin(0.5, 1));
+    }
+    if (c.step === 'town2') {
+      this.world.add(this.add.rectangle(0, 0, 24 * T, 16 * T, 0x101840, 0.35).setOrigin(0));
+      // lit windows glow at night
+      TOWN_ROWS.forEach((row, y) => [...row].forEach((ch, x) => {
+        if (ch === 'w' && cellRand(x, y, 1) < 0.7) this.world.add(this.add.image(x * T + T / 2, y * T + T / 2, 'glow').setDisplaySize(70, 56).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55));
+      }));
+    }
     for (const n of townNpcs(c)) {
       const spr = this.add.sprite(n.x * T + T / 2, n.y * T + T, 'spr_' + n.sprite, 0).setOrigin(0.5, 1);
       spr.play(`${n.sprite}_${n.dir}`); spr.anims.pause();
       this.units.add(spr);
+      footShadow(this, this.shadows, spr);
       this.npcs.push({ n, spr });
     }
     const pk = c.look === 'male' ? 'lead_m' : 'lead_f';
     this.player = this.add.sprite(this.px * T + T / 2, this.py * T + T, 'spr_' + pk, 0).setOrigin(0.5, 1);
     this.player.setData('key', pk);
     this.units.add(this.player);
+    footShadow(this, this.shadows, this.player);
     this.face(this.dir);
     this.follow(true);
+    addLighting(this, c.step === 'town2' ? 'night' : 'day');
     this.buildHud();
     this.setupInput();
     this.saveNow();

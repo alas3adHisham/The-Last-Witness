@@ -167,7 +167,25 @@
   "counter",
   "tree",
   "chest",
-  "chest_open"
+  "chest_open",
+  "grass_v1",
+  "grass_v2",
+  "grass_v3",
+  "cobble_v1",
+  "cobble_v2",
+  "road_v1",
+  "floor_v1",
+  "floor_v2",
+  "fringe_n",
+  "fringe_s",
+  "fringe_e",
+  "fringe_w",
+  "prop_tuft",
+  "prop_rocks",
+  "prop_bush",
+  "prop_flowers",
+  "prop_leaves",
+  "prop_debris"
  ],
  "backgrounds": [
   "field",
@@ -219,7 +237,11 @@
   "icon_horn",
   "icon_back",
   "icon_menu",
-  "icon_talk"
+  "icon_talk",
+  "deco_tree",
+  "deco_lamp",
+  "soft_shadow",
+  "glow"
  ],
  "spriteSize": 48
 }

@@ -68,6 +68,15 @@ Chapter 1 *Small Change* is playable from a new game to the chapter-end screen. 
 * **Team markers**: a stronger ring (filled, with a solid outline) under every unit.
 * **Font**: Atkinson Hyperlegible (designed for legibility, OFL) replaces Pixelify Sans. Text is rendered
   at 2× resolution with smooth filtering.
+* **Map dressing** (`src/ui/decor.ts`, decoration only, never changes where units may walk):
+  * Varied ground tiles picked per cell (grass, cobble, road, dungeon floor).
+  * Grass spilling over the edges of roads and paving.
+  * Scattered flat props: tufts, flowers, leaves.
+  * Standing trees around the town, sorted with the characters.
+  * Shaded roof shingles, and eaves shadows on the walls below them.
+  * Soft shadows under every character.
+  * A screen vignette: warm by day, blue at night, violet in the dungeon.
+  * Glowing windows in the night town.
 
 ## Test results (actual runs in this container)
 

@@ -20,6 +20,7 @@ import { commitPermanent } from '../sim/campaign';
 import { coverFor, spellArea } from '../sim/combat';
 import { tileFrame } from './Boot';
 import { drawDepth } from '../ui/depth';
+import { drawDecor, variantOf, footShadow, addLighting } from '../ui/decor';
 import { runNodes } from './Story';
 import type { CUData, CUUnit } from './CloseUp';
 import { txt, button, panel, showLine, choose, toast, menu, COL, bar, MenuNav, type Btn } from '../ui/ui';
@@ -108,6 +109,7 @@ export class BattleScene extends Phaser.Scene {
     this.cursor = this.add.sprite(0, 0, 'cursor', 0).setOrigin(0).play('cursor').setVisible(false);
     this.world.add(this.cursor);
     this.drawTelegraphs();
+    addLighting(this, this.st.defId === 'b3' ? 'dungeon' : 'day');
     this.buildHud();
     this.setupInput();
     const lead = st.units.find((u) => u.leader)!;
@@ -122,12 +124,19 @@ export class BattleScene extends Phaser.Scene {
       const name = this.mapTiles[idx(m, x, y)];
       if (['bridge', 'ford', 'puddle', 'channel', 'woods', 'hill', 'steps', 'rubble', 'house', 'stall', 'fountain', 'door', 'dooropen', 'grate', 'cell', 'seal', 'wall'].includes(name)) {
         const under = this.st.defId === 'b3' ? 'floor' : this.st.defId === 'b1' ? 'cobble' : 'grass';
-        this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, under)).setOrigin(0));
+        this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, under, x, y))).setOrigin(0));
       }
-      const img = this.add.image(x * T, y * T, 'tiles', tileFrame(this, name)).setOrigin(0);
+      const img = this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, name, x, y))).setOrigin(0);
       this.world.add(img);
       this.tileImgs[idx(m, x, y)] = img;
     }
+    // grass spilling over roads and paving, scattered flat props on open grass (decoration only)
+    const dungeon = this.st.defId === 'b3';
+    this.world.add(drawDecor(this, {
+      w: m.w, h: m.h, tile: T, density: dungeon ? 0 : 0.3, props: ['prop_tuft', 'prop_tuft', 'prop_flowers', 'prop_leaves'],
+      ground: (x, y) => { const n = this.mapTiles[idx(m, x, y)]; return n === 'grass' || n === 'grass2' || n === 'woods' || n === 'hill' ? 'grass' : n === 'road' || n === 'cobble' || n === 'steps' ? 'paved' : 'other'; },
+      propOk: (x, y) => { const n = this.mapTiles[idx(m, x, y)]; return n === 'grass' || n === 'grass2'; },
+    }));
     this.drawDepthLayer();
     // animated water: swap to the alternate frame
     const waterAlt: Record<string, string> = { water: 'water_b', channel: 'channel_b', ford: 'ford_b', puddle: 'puddle_b', seal: 'seal_b' };
@@ -173,6 +182,7 @@ export class BattleScene extends Phaser.Scene {
     const spr = this.add.sprite(u.x * T + T / 2, u.y * T + T, 'spr_' + key, 0).setOrigin(0.5, 1);
     spr.play({ key: `${key}_${dir}`, frameRate: 3 });
     const hp = this.add.graphics();
+    footShadow(this, this.baseLayer, spr, 34, 11);
     this.baseLayer.add(base); this.unitLayer.add(spr); this.hpLayer.add(hp);
     const e: USpr = { spr, base, hp, dir };
     spr.setData('key', key);
