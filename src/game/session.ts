@@ -4,8 +4,8 @@ import type { Resume, SlotId } from '../save/format';
 import { type Campaign, newCampaign } from '../sim/campaign';
 import { Audio } from '../audio/audio';
 
-export interface Settings { sound: boolean; music: boolean; fastBattle: boolean; skipCloseups: boolean }
-const DEFAULT_SETTINGS: Settings = { sound: true, music: true, fastBattle: false, skipCloseups: false };
+export interface Settings { sound: boolean; music: boolean; fastBattle: boolean; skipCloseups: boolean; banter: boolean }
+const DEFAULT_SETTINGS: Settings = { sound: true, music: true, fastBattle: false, skipCloseups: false, banter: true };
 
 class SessionImpl {
   store!: SaveStore;
@@ -28,6 +28,22 @@ class SessionImpl {
 
   get c(): Campaign { if (!this.campaign) throw new Error('no campaign'); return this.campaign; }
   get replayUnlocked() { return !!this.meta.replayUnlocked; }
+  /** Chapter Replay for Chapter 2 starts from a sandbox copy of the story as it stood when Chapter 2 began. */
+  get ch2Snapshot(): Campaign | null { return (this.meta.ch2Snapshot as Campaign) || null; }
+  storeCh2Snapshot() {
+    if (!this.campaign) return;
+    this.meta.ch2Snapshot = JSON.parse(JSON.stringify(this.campaign));
+    this.store.setMeta(this.meta);
+  }
+  /** Begin Chapter 2 in the replay slot from the sandbox copy (the main saves are never touched). */
+  startCh2Replay(slot: SlotId) {
+    const snap = this.ch2Snapshot;
+    if (!snap) return Promise.resolve(false);
+    this.slot = slot;
+    this.campaign = JSON.parse(JSON.stringify(snap));
+    this.resume = { kind: 'scene', id: 'c2_open', index: 0 };
+    return this.save(this.resume).then(() => true);
+  }
   async unlockReplay() { this.meta.replayUnlocked = true; await this.store.setMeta(this.meta); }
 
   start(slot: SlotId, name: string, look: 'male' | 'female') {

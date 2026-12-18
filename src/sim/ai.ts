@@ -189,6 +189,24 @@ export function planTurn(s: BattleState, u: Unit, opts: PlanOpts = {}): Plan {
   }
   switch (u.ai || 'aggressive') {
     case 'still': return stay;
+    case 'sapper': return sapperPlan(s, u, dests) || defaultPlan(s, u, dests, foes);
+    case 'booth': {
+      // the toll captain holds his booth until attacked or until an ally reaches the east bank
+      if (!u.alert && (u.hp < u.maxHp || s.flags.boothAlert)) u.alert = true;
+      if (!u.alert) { const here = bestAttack(s, u, 'damage', [[u.x, u.y]]); return here ? { x: here.x, y: here.y, action: here.action } : stay; }
+      return defaultPlan(s, u, dests, foes);
+    }
+    case 'olt': {
+      // Warden Olt keeps his platform until half HP, then pursues the nearest reachable ally
+      if (u.hp * 2 > u.maxHp) { const here = bestAttack(s, u, 'damage', [[u.x, u.y]]); return here ? { x: here.x, y: here.y, action: here.action } : stay; }
+      const a = bestAttack(s, u, 'damage', dests);
+      if (a) return { x: a.x, y: a.y, action: a.action };
+      const field = dijkstra(s.map, s.units, u, Infinity);
+      const reachable = foes.filter((f) => [[0, -1], [1, 0], [0, 1], [-1, 0]].some(([dx, dy]) => field.has(idx(s.map, f.x + dx, f.y + dy))));
+      const near = (reachable.length ? reachable : foes).map((f) => ({ f, d: Math.min(...[[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => field.get(idx(s.map, f.x + dx, f.y + dy))?.cost ?? Infinity)) }))
+        .sort((p, q) => p.d - q.d)[0];
+      return approach(s, u, near ? [near.f] : foes);
+    }
     case 'extractor': return extractorPlan(s, u);
     case 'guard': {
       if (!u.alert && guardThreatened(s, u)) u.alert = true;
@@ -229,6 +247,40 @@ export function planTurn(s: BattleState, u: Unit, opts: PlanOpts = {}): Plan {
       return a ? { x: a.x, y: a.y, action: a.action } : approach(s, u, foes);
     }
   }
+}
+
+function defaultPlan(s: BattleState, u: Unit, dests: [number, number][], foes: Unit[]): Plan {
+  const a = bestAttack(s, u, 'damage', dests);
+  return a ? { x: a.x, y: a.y, action: a.action } : approach(s, u, foes);
+}
+
+/**
+ * Sappers: walk to the assigned store; on it, stay put (striking whatever stands next to it); if the way is
+ * blocked, attack the units in the way. Once the store has burned (or no store is assigned) fight normally.
+ */
+function sapperPlan(s: BattleState, u: Unit, dests: [number, number][]): Plan | null {
+  const sid = s.flags['target:' + u.id] as string | undefined;
+  const site = sid ? (s.sites || []).find((k) => k.id === sid) : undefined;
+  if (!site || s.flags['burned:' + sid]) return null;
+  const strikeFrom = (x: number, y: number): Plan => {
+    const here = bestAttack(s, u, 'damage', [[x, y]]);
+    return here ? { x, y, action: here.action } : { x, y, action: { type: 'stay' } };
+  };
+  if (u.x === site.x && u.y === site.y) return strikeFrom(u.x, u.y);
+  if (dests.some(([x, y]) => x === site.x && y === site.y)) return strikeFrom(site.x, site.y);
+  const occupant = unitAt(s.units, site.x, site.y, u);
+  const field = dijkstra(s.map, s.units, u, Infinity);
+  const open = field.has(idx(s.map, site.x, site.y));
+  if (open && !occupant) {
+    const p = towardGoal(s, u, site.x, site.y);
+    return strikeFrom(p.x, p.y);
+  }
+  // blocked: hit whoever is in the way, preferring units nearest the store
+  const foes = s.units.filter((o) => isFoe(u, o));
+  const blockers = foes.slice().sort((a, b) => manhattan(a.x, a.y, site.x, site.y) - manhattan(b.x, b.y, site.x, site.y));
+  const a = bestAttack(s, u, 'damage', dests);
+  if (a) return { x: a.x, y: a.y, action: a.action };
+  return approach(s, u, blockers.slice(0, 2));
 }
 
 /** Plan and execute the current enemy's turn with the normal move/act functions. */

@@ -1,11 +1,71 @@
 // A simple "competent player" used by tests and balance checks. It plays the human side with the same
 // AI routines (aggressive / medic) and answers Lucifer's offer as told. It never cheats: every move goes
 // through moveCurrent/act exactly like the UI.
-import { type BattleState, type BEvent, beginTurn, current, moveCurrent, act, actionLegal, answerOffer, askLucifer, isFoe, reachFor, attackTargets } from './battle';
+import { type BattleState, type BEvent, type Site, type Action, beginTurn, current, moveCurrent, act, actionLegal, answerOffer, askLucifer, isFoe, reachFor, attackTargets, sitesOf, stayTarget, living } from './battle';
+import type { Unit } from './units';
 import { planTurn, runAiTurn } from './ai';
 import { manhattan, threatArea, idx } from './movement';
 
-export interface AutoOpts { acceptOffer?: boolean; maxRounds?: number; onEvents?: (ev: BEvent[]) => void }
+export interface AutoOpts {
+  acceptOffer?: boolean; maxRounds?: number; onEvents?: (ev: BEvent[]) => void;
+  /** pick up chests on the way (off for "no optional gear" balance runs) */
+  loot?: boolean;
+  /** optional interactions to pursue: 'register' (Contract B), 'valves' (06), 'bothWheels' (05 with the raft) */
+  extras?: string[];
+  /** Battle 05: which wheel to turn first */
+  wheel?: 'wheelN' | 'wheelS';
+}
+
+/** Interaction tiles this side wants right now, in priority order (Chapter 2 objectives). */
+function wantedSites(s: BattleState, opts: AutoOpts): Site[] {
+  const open = sitesOf(s).filter((k) => !k.done);
+  const ex = opts.extras || [];
+  const out: Site[] = [];
+  switch (s.defId) {
+    case 'c2_01': out.push(...open.filter((k) => k.kind === 'goal')); break;
+    case 'c2_A': out.push(...open.filter((k) => k.kind === 'cage')); break;
+    case 'c2_03': { const n = (Number(s.flags.bellStep) || 0) + 1; out.push(...open.filter((k) => k.id === 'bell' + n)); break; }
+    case 'c2_B': if (ex.includes('register')) out.push(...open.filter((k) => k.kind === 'register')); break;
+    case 'c2_05': {
+      const turned = s.flags.wheelN || s.flags.wheelS;
+      if (!turned) out.push(...open.filter((k) => k.id === (opts.wheel || 'wheelN')));
+      else if (s.flags.raft && ex.includes('bothWheels')) out.push(...open.filter((k) => k.kind === 'wheel'));
+      break;
+    }
+    case 'c2_06': if (ex.includes('valves')) out.push(...open.filter((k) => k.kind === 'valve')); break;
+  }
+  if (opts.loot) {
+    // a careful player only detours for a chest that no enemy can reach this turn
+    const threat = new Set<number>();
+    for (const f of living(s, 'enemy')) for (const i of threatArea(s.map, s.units, f).attack) threat.add(i);
+    out.push(...open.filter((k) => k.kind === 'chest' && !threat.has(idx(s.map, k.x, k.y))));
+  }
+  return out;
+}
+
+/** Each wanted site goes to the nearest free ally (leader-only sites to the leader). */
+function siteFor(s: BattleState, u: Unit, opts: AutoOpts): Site | null {
+  const allies = living(s, 'ally').filter((a) => !a.joinRound || a.joinRound <= s.round);
+  const taken = new Set<string>();
+  for (const k of wantedSites(s, opts)) {
+    const cands = allies.filter((a) => !taken.has(a.id) && (!k.leaderOnly || a.leader));
+    if (!cands.length) continue;
+    // keep the leader out of the scrum unless the site is theirs alone
+    const pickFrom = k.leaderOnly ? cands : cands.filter((a) => !a.leader).length ? cands.filter((a) => !a.leader) : cands;
+    const best = pickFrom.sort((a, b) => manhattan(a.x, a.y, k.x, k.y) - manhattan(b.x, b.y, k.x, k.y) || a.id.localeCompare(b.id))[0];
+    taken.add(best.id);
+    if (best === u) return k;
+  }
+  return null;
+}
+
+/** Plain Stay unless this unit means to use the tile (never ring the wrong bell or turn a wheel by accident). */
+function careful(s: BattleState, u: Unit, a: Action, want: Site | null): Action {
+  if (a.type !== 'stay') return a;
+  const t = stayTarget(s, u);
+  if (!t) return a;
+  return want && t.site.id === want.id ? { type: 'stay' } : { type: 'stay', plain: true };
+}
 
 export function playerTurn(s: BattleState, opts: AutoOpts = {}): BEvent[] {
   const u = current(s)!;
@@ -18,7 +78,7 @@ export function playerTurn(s: BattleState, opts: AutoOpts = {}): BEvent[] {
     if (askLucifer(s, 'possession').granted) return [...ev, ...act(s, { type: 'borrowed', power: 'possession' })];
   }
   const saved = u.ai;
-  if (!u.ai) u.ai = u.cls === 'monk' ? 'medic' : 'aggressive';
+  if (!u.ai) u.ai = (u.cls === 'monk' || u.cls === 'fieldmedic') ? 'medic' : 'aggressive';
   // like a person would: walk over to recruitable neutrals when it's cheap to do so
   const recruitable = s.units.find((n) => n.side === 'neutral' && n.alive && (n.id === 'brann' || n.id === 'ferryman' || n.id === 'pell'));
   if (recruitable && !u.leader) {
@@ -33,13 +93,23 @@ export function playerTurn(s: BattleState, opts: AutoOpts = {}): BEvent[] {
       }
     }
   }
+  const want = siteFor(s, u, opts);
+  if (want) {
+    const r = reachFor(s, u);
+    if (r.dest.has(idx(s.map, want.x, want.y))) {
+      if (want.x !== u.x || want.y !== u.y) ev.push(...moveCurrent(s, want.x, want.y));
+      return [...ev, ...act(s, careful(s, u, { type: 'stay' }, want))];
+    }
+  }
   const o = s.objective;
-  const popts = o.type === 'boss' && u.cls !== 'monk' ? { focus: o.id } : o.type === 'reach' && u.leader && s.round >= 3 ? { goal: [o.x, o.y] as [number, number] } : {};
+  const sappers = s.defId === 'c2_04' ? living(s, 'enemy').filter((e) => e.id === 'sapN' || e.id === 'sapS') : [];
+  const focus = sappers.length && u.cls !== 'monk' && u.cls !== 'fieldmedic' ? sappers.sort((a, b) => manhattan(u.x, u.y, a.x, a.y) - manhattan(u.x, u.y, b.x, b.y))[0].id : undefined;
+  const popts = want ? { goal: [want.x, want.y] as [number, number] } : focus ? { focus } : o.type === 'boss' && u.cls !== 'monk' && u.cls !== 'fieldmedic' ? { focus: o.id } : o.type === 'reach' && u.leader && s.round >= 3 ? { goal: [o.x, o.y] as [number, number] } : {};
   let p = planTurn(s, u, popts);
   u.ai = saved;
   if (u.leader) p = leaderSafety(s, u, p);
   if (p.x !== u.x || p.y !== u.y) ev.push(...moveCurrent(s, p.x, p.y));
-  ev.push(...act(s, actionLegal(s, u, p.action) ? { type: 'stay' } : p.action));
+  ev.push(...act(s, careful(s, u, actionLegal(s, u, p.action) ? { type: 'stay' } : p.action, want)));
   return ev;
 }
 

@@ -25,7 +25,7 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: luc, alpha: 0.4, yoyo: true, repeat: -1, duration: 2600 });
     this.add.sprite(W * 0.24, H - 30, 'cu_lead_f', 0).setOrigin(0.5, 1).setScale(3).setFlipX(true);
     txt(this, W * 0.66, 120, 'THE LAST WITNESS', { size: 64, color: COL.gold, bold: true, origin: [0.5, 0.5], stroke: true });
-    txt(this, W * 0.66, 182, 'Chapter 1 • Small Change', { size: 28, color: COL.text, origin: [0.5, 0.5], stroke: true });
+    txt(this, W * 0.66, 182, 'Chapter 1 • Small Change  ·  Chapter 2 • The Flooded Border', { size: 28, color: COL.text, origin: [0.5, 0.5], stroke: true });
     const items: Btn[] = [];
     const bx = W * 0.66 - 230, bw = 460, bh = 84;
     let y = 240;
@@ -75,8 +75,15 @@ export class SlotsScene extends Phaser.Scene {
         }, { color: 0x3a1a2a }));
       } else {
         txt(this, x + 30, y + 24, `${label}: empty`, { size: 30, color: COL.dim });
-        txt(this, x + 30, y + 70, this.replay ? 'Replay chapter 1 without touching your main saves.' : 'Start a new journey here.', { size: 22, color: COL.text });
-        items.push(button(this, x + cardW - 330, y + 33, 160, 84, 'New', () => this.scene.start('NewGame', { slot })));
+        txt(this, x + 30, y + 70, this.replay ? 'Replay a chapter without touching your main saves.' : 'Start a new journey here.', { size: 22, color: COL.text });
+        items.push(button(this, x + cardW - 330, y + 33, 160, 84, 'New', async () => {
+          if (this.replay && Session.ch2Snapshot) {
+            const i = await choose(this, ['Replay Chapter 1 (new game)', 'Replay Chapter 2 (sandbox copy of your story)', 'Cancel'], { t: 'Which chapter?' });
+            if (i === 1) { if (await Session.startCh2Replay(slot)) resumeGame(this); return; }
+            if (i !== 0) return;
+          }
+          this.scene.start('NewGame', { slot });
+        }));
         items.push(button(this, x + cardW - 160 - 10, y + 33, 150, 84, 'Restore', () => openCodePanel(this, slot, () => this.scene.restart({ replay: this.replay }))));
       }
       y += cardH + 18;
@@ -93,7 +100,7 @@ export class SettingsScene extends Phaser.Scene {
     backdrop(this, 0.75);
     txt(this, W / 2, 60, 'Settings', { size: 40, color: COL.gold, origin: [0.5, 0.5], bold: true });
     const st = Session.settings;
-    const rows: [keyof typeof st, string][] = [['sound', 'Sound effects'], ['music', 'Music'], ['fastBattle', 'Fast enemy turns'], ['skipCloseups', 'Skip battle close-ups']];
+    const rows: [keyof typeof st, string][] = [['sound', 'Sound effects'], ['music', 'Music'], ['fastBattle', 'Fast enemy turns'], ['skipCloseups', 'Skip battle close-ups'], ['banter', "Lucifer's remarks (banter)"]];
     const items: Btn[] = [];
     rows.forEach(([k, label], i) => {
       const b = button(this, W / 2 - 300, 130 + i * 92, 600, 84, `${label}: ${st[k] ? 'ON' : 'OFF'}`, () => {
@@ -104,7 +111,7 @@ export class SettingsScene extends Phaser.Scene {
       });
       items.push(b);
     });
-    txt(this, W / 2, 130 + rows.length * 92 + 20, `Saves: ${Session.store.kind}. Progress saves automatically after every turn, story event and decision.`, { size: 20, color: COL.dim, origin: [0.5, 0], wrap: 900, align: 'center' });
+    txt(this, W / 2, 120 + rows.length * 92 + 10, `Saves: ${Session.store.kind}. Progress saves automatically after every turn, story event and decision.`, { size: 20, color: COL.dim, origin: [0.5, 0], wrap: 900, align: 'center' });
     items.push(button(this, 30, H - 94, 220, 84, 'Back', () => this.scene.start('Title'), { sfx: 'back' }));
     new MenuNav(this, items, () => this.scene.start('Title'));
   }

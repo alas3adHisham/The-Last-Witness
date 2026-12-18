@@ -50,3 +50,22 @@ Hidden state (seal, interest, willingness) is tracked in `src/sim/lucifer.ts`; o
 | Refusing the Battle 3 offer | +10 | +5 | |
 | Asking for a power: granted | +2 | −6 | |
 | Asking for a power: refused | | +4 | |
+
+## Chapter 2 • Writers only (never shown in game)
+
+* **The second seal.** Lucifer knew that opening the prison door himself would trip a second seal. That is
+  why he stays inside the hero and leaves the door to them. The game never says so; his line "Have you seen
+  what was waiting outside?" is true and incomplete on purpose.
+* **The safeguard and the limits of Control stay secret.** Nothing in Chapter 2 explains what Control
+  cannot do, or what protects the hero from him. No UI text, tip, banter line or menu may hint at either.
+* **Opening callback to Chapter 1.** Accepted possession in Battle 3 → "Your left knee clicks. Have that
+  looked at." Refused → "You did admirably. I particularly enjoyed the part where you nearly died." Saves
+  made before this build never recorded the answer, so for them both lines are omitted (as the brief allows).
+  New saves record `flags.ch1_offer` = `accepted` / `refused` when Battle 3 is won.
+* **He speaks privately.** Banter captions are labelled "only you hear him"; no ally reacts to them.
+  Authored scene dialogue is separate from banter and is not counted against the banter limits.
+* **The wheel hint (Which Bank?).** Asking "You could help." uses the existing willingness system once per
+  battle (odds rise with willingness and interest; never shown). If he agrees, the safest reachable path to
+  an unturned wheel is drawn for the selected unit. Otherwise: "Ask the boatwright. Water and I have a
+  complicated history." No action cost, no hidden stats displayed.
+* **His first-meeting promise remains unique to Chapter 1.** Chapter 2 never repeats it.

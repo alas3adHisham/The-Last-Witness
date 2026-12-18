@@ -1,7 +1,7 @@
 // Save storage: versioned IndexedDB with three slots plus a separate chapter-replay slot.
 // Completely separate from Cursed Maze: own database name, own localStorage prefix, own cache names.
 // Falls back to localStorage if IndexedDB is unavailable (private mode on some browsers).
-import { type SaveFile, type SlotId, type SlotSummary, SLOT_IDS, REPLAY_SLOT, migrate, summarize, SCHEMA } from './format';
+import { type SaveFile, type SlotId, type SlotSummary, SLOT_IDS, REPLAY_SLOT, migrate, summarize, SCHEMA, needsMigration } from './format';
 
 export const DB_NAME = 'the-last-witness';
 export const DB_VERSION = 1;
@@ -83,6 +83,12 @@ export class SaveStore {
   async load(slot: SlotId): Promise<SaveFile | null> {
     const raw = await this.backend.get(slot);
     if (!raw) return null;
+    // keep an untouched copy of any save written by an older build before upgrading it (once per schema)
+    if (needsMigration(raw)) {
+      const v = (raw as { schema?: number }).schema ?? 0;
+      const key = `${slot}.backup.schema${v}`;
+      try { if (!(await this.backend.get(key))) await this.backend.put(key, raw); } catch (e) { console.warn('backup failed', e); }
+    }
     try { return migrate(raw); } catch (e) { console.warn('save unreadable', slot, e); return null; }
   }
 
@@ -95,6 +101,8 @@ export class SaveStore {
   }
 
   async remove(slot: SlotId) { await this.backend.del(slot); }
+  /** the untouched pre-migration copy, if one was made */
+  async backup(slot: SlotId, schema: number) { return this.backend.get(`${slot}.backup.schema${schema}`); }
 
   async summaries(): Promise<(SlotSummary | null)[]> {
     return Promise.all(SLOT_IDS.map(async (s) => { const f = await this.load(s); return f ? summarize(f) : null; }));

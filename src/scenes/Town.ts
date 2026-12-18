@@ -1,8 +1,11 @@
 // Bellford: tap-to-walk / keyboard exploration, NPCs, shop, sanctuary, reserve camp and party menu.
 import Phaser from 'phaser';
 import { Session } from '../game/session';
-import { playScript, startBattle, go } from '../game/flow';
+import { playScript, startBattle, go, startChapter2, goHub } from '../game/flow';
 import { TOWN_ROWS, TOWN_LEGEND, townNpcs, NPC_LINES, type Npc, type Dir } from '../content/town';
+import { HW_LEGEND, hubRows, hubNpcs, HUB_LINES, hubObjective } from '../content/highwater';
+import { Hub } from './hub';
+import { Banter } from '../game/banter';
 import { SCRIPTS } from '../content/story';
 import { tileFrame } from './Boot';
 import { drawDepth } from '../ui/depth';
@@ -12,7 +15,10 @@ import { txt, button, showLine, showLines, choose, toast, menu, COL, type Line }
 import { Audio } from '../audio/audio';
 import { ITEMS, MAX_ITEMS, CLASSES } from '../sim/data';
 import { buy, sell, revive, reviveCost, promoteAtSanctuary, toggleDeploy, leader, canPromote, type Campaign } from '../sim/campaign';
-import { className, canEquip, totalAtk, autoEquip, type Unit } from '../sim/units';
+import { className, canEquip, totalAtk, autoEquip, defOf, accessoryOf, weaponOf, type Unit } from '../sim/units';
+import { toCamp, fromCamp, recoverStarterSword, ownsStarterSword } from '../sim/chapter2';
+import { compareText, slotTag } from '../ui/gear';
+const recoverStarterSwordAvailable = (c: Campaign) => !ownsStarterSword(c);
 import { POWERS } from '../sim/lucifer';
 
 const T = 32, S = 2, D = T * S;
@@ -36,62 +42,107 @@ export class TownScene extends Phaser.Scene {
   fromDefeat = false;
   units!: Phaser.GameObjects.Container;
   shadows!: Phaser.GameObjects.Container;
+  /** which town: bellford, highwater, or highwater_low (after the waterline falls) */
+  mapId = 'bellford';
+  rows: string[] = TOWN_ROWS;
+  legend: Record<string, { tile: string; walk: boolean; under?: string }> = TOWN_LEGEND;
+  hub!: Hub;
   constructor() { super('Town'); }
+  get mw() { return this.rows[0].length; }
+  get mh() { return this.rows.length; }
+  get isHub() { return this.mapId !== 'bellford'; }
 
   override update() { this.units?.sort('y'); }
 
-  init(d: { x?: number; y?: number; dir?: Dir; fromDefeat?: boolean }) {
+  init(d: { map?: string; x?: number; y?: number; dir?: Dir; fromDefeat?: boolean }) {
+    this.mapId = d?.map && d.map !== 'bellford' ? d.map : 'bellford';
     this.px = d?.x ?? 12; this.py = d?.y ?? 14; this.dir = d?.dir ?? 'up'; this.fromDefeat = !!d?.fromDefeat;
     this.path = []; this.moving = false; this.busy = false; this.npcs = []; this.afterPath = null;
   }
 
   get c(): Campaign { return Session.c; }
 
+  /** The walking leader carries the weapon family currently equipped (sword look when unknown). */
+  playerKey(): string {
+    const c = Session.c;
+    const base = c.look === 'male' ? 'lead_m' : 'lead_f';
+    const lead = c.roster.find((u) => u.leader);
+    const w = lead ? weaponOf(lead) : null;
+    return w?.weapon && this.textures.exists(`spr_${base}_${w.weapon}`) ? `${base}_${w.weapon}` : base;
+  }
+
+  /** After gear changes at camp, swap the walking pose. */
+  refreshPlayerLook() {
+    const k = this.playerKey();
+    if (!this.player || this.player.getData('key') === k) return;
+    this.player.setTexture('spr_' + k, 0).setData('key', k);
+    this.face(this.dir);
+  }
+
   create() {
     this.cameras.main.fadeIn(300);
     const c = this.c;
-    Audio.music(c.step === 'market' ? 'market' : c.step === 'town2' ? 'night' : 'town');
+    const low = this.mapId === 'highwater_low';
+    if (this.isHub) { this.rows = hubRows(c, low); this.legend = HW_LEGEND; } else { this.rows = TOWN_ROWS; this.legend = TOWN_LEGEND; }
+    this.hub = new Hub(this);
+    Audio.music(this.isHub ? 'town' : c.step === 'market' ? 'market' : c.step === 'town2' ? 'night' : 'town');
     this.world = this.add.container(0, 0).setScale(S);
     const trees: [number, number][] = [];
-    TOWN_ROWS.forEach((row, y) => [...row].forEach((ch, x) => {
-      const def = TOWN_LEGEND[ch] || TOWN_LEGEND['.'];
-      if (!['grass', 'cobble', 'road', 'flowers'].includes(def.tile)) this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, ch === 'T' || ch === 'f' || ch === 'b' || ch === 'x' || ch === 'A' ? 'grass' : 'cobble', x, y))).setOrigin(0));
-      if (ch === 'T' && this.textures.exists('deco_tree')) { trees.push([x, y]); return; }  // drawn standing, below
+    this.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      const def = this.legend[ch] || this.legend['.'] || this.legend['~'];
+      if (this.isHub) {
+        if (def.under) this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, def.under, x, y))).setOrigin(0));
+      } else if (!['grass', 'cobble', 'road', 'flowers'].includes(def.tile)) this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, ch === 'T' || ch === 'f' || ch === 'b' || ch === 'x' || ch === 'A' ? 'grass' : 'cobble', x, y))).setOrigin(0));
+      if (!this.isHub && ch === 'T' && this.textures.exists('deco_tree')) { trees.push([x, y]); return; }  // drawn standing, below
       this.world.add(this.add.image(x * T, y * T, 'tiles', tileFrame(this, variantOf(this, def.tile, x, y))).setOrigin(0));
     }));
     // grass spilling over paths, and small flat props on open grass
     const grassy = '.*Tf';
-    this.world.add(drawDecor(this, {
-      w: TOWN_ROWS[0].length, h: TOWN_ROWS.length, tile: T, density: 0.28, props: ['prop_tuft', 'prop_tuft', 'prop_flowers', 'prop_leaves'],
-      ground: (x, y) => { const ch = this.tileAt(x, y); return grassy.includes(ch) ? 'grass' : ',=v'.includes(ch) ? 'paved' : 'other'; },
-      propOk: (x, y) => this.tileAt(x, y) === '.',
-    }));
-    // a few fallen leaves on the square
-    this.world.add(drawDecor(this, {
-      w: TOWN_ROWS[0].length, h: TOWN_ROWS.length, tile: T, density: 0.1, props: ['prop_leaves'],
-      ground: () => 'other', propOk: (x, y) => this.tileAt(x, y) === ',',
-    }));
-    const tallTiles = ['tree', 'house', 'housewin', 'housedoor', 'sanctdoor', 'roofgrey', 'stall', 'counter'];
+    if (!this.isHub) {
+      this.world.add(drawDecor(this, {
+        w: this.mw, h: this.mh, tile: T, density: 0.28, props: ['prop_tuft', 'prop_tuft', 'prop_flowers', 'prop_leaves'],
+        ground: (x, y) => { const ch = this.tileAt(x, y); return grassy.includes(ch) ? 'grass' : ',=v'.includes(ch) ? 'paved' : 'other'; },
+        propOk: (x, y) => this.tileAt(x, y) === '.',
+      }));
+      // a few fallen leaves on the square
+      this.world.add(drawDecor(this, {
+        w: this.mw, h: this.mh, tile: T, density: 0.1, props: ['prop_leaves'],
+        ground: () => 'other', propOk: (x, y) => this.tileAt(x, y) === ',',
+      }));
+    } else {
+      // flotsam on the planks and the mud
+      this.world.add(drawDecor(this, {
+        w: this.mw, h: this.mh, tile: T, density: 0.12, props: ['prop_debris', 'prop_leaves'],
+        ground: () => 'other', propOk: (x, y) => 'PJm'.includes(this.tileAt(x, y)),
+      }));
+    }
+    const tallTiles = ['tree', 'house', 'housewin', 'housedoor', 'sanctdoor', 'roofgrey', 'stall', 'stall2', 'counter', 'steeple', 'bell', 'board', 'forge', 'roofwet'];
     this.world.add(drawDepth(this, {
-      w: TOWN_ROWS[0].length, h: TOWN_ROWS.length, tile: T,
+      w: this.mw, h: this.mh, tile: T,
       relief: (x, y) => {
-        const def = TOWN_LEGEND[this.tileAt(x, y)] || TOWN_LEGEND['.'];
+        const def = this.legend[this.tileAt(x, y)] || this.legend['.'] || this.legend['~'];
         if (def.tile === 'tree') return 'low';
         if (tallTiles.includes(def.tile)) return 'tall';
         if (def.tile === 'water' || def.tile === 'fountain') return 'sunk';
         if (!def.walk) return 'low';
+        // Highwater's planks stand on legs above the water: give them a cast shadow
+        if (this.isHub && ['planks', 'roofwalk', 'platform', 'bridge', 'rails', 'ladder'].includes(def.tile)) return this.mapId === 'highwater_low' ? 'flat' : 'low';
         return 'flat';
       },
-      blocked: (x, y) => !(TOWN_LEGEND[this.tileAt(x, y)] || TOWN_LEGEND['.']).walk,
+      blocked: (x, y) => !(this.legend[this.tileAt(x, y)] || { walk: false }).walk,
     }));
     // eaves: the roof throws a shadow onto the wall below it
     const eaves = this.add.graphics();
-    TOWN_ROWS.forEach((row, y) => [...row].forEach((ch, x) => {
-      if ('wdDv'.includes(ch) && 'RH'.includes(this.tileAt(x, y - 1))) {
+    this.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (!this.isHub && 'wdDv'.includes(ch) && 'RH'.includes(this.tileAt(x, y - 1))) {
+        for (let i = 0; i < 7; i++) { eaves.fillStyle(0x000000, 0.4 * (1 - i / 7)); eaves.fillRect(x * T, y * T + i, T, 1); }
+      }
+      if (this.isHub && ch === 'd' && this.tileAt(x, y - 1) === 'u') {
         for (let i = 0; i < 7; i++) { eaves.fillStyle(0x000000, 0.4 * (1 - i / 7)); eaves.fillRect(x * T, y * T + i, T, 1); }
       }
     }));
     this.world.add(eaves);
+    if (this.isHub) this.hub.decorate();
     this.shadows = this.add.container(0, 0);
     this.units = this.add.container(0, 0);
     this.world.add([this.shadows, this.units]);
@@ -99,28 +150,28 @@ export class TownScene extends Phaser.Scene {
       this.shadows.add(this.add.image(x * T + T / 2 + 3, y * T + T - 3, 'soft_shadow').setDisplaySize(40, 14).setAlpha(0.6));
       this.units.add(this.add.image(x * T + T / 2, y * T + T, 'deco_tree').setOrigin(0.5, 1));
     }
-    if (c.step === 'town2') {
+    if (c.step === 'town2' && !this.isHub) {
       this.world.add(this.add.rectangle(0, 0, 24 * T, 16 * T, 0x101840, 0.35).setOrigin(0));
       // lit windows glow at night
       TOWN_ROWS.forEach((row, y) => [...row].forEach((ch, x) => {
         if (ch === 'w' && cellRand(x, y, 1) < 0.7) this.world.add(this.add.image(x * T + T / 2, y * T + T / 2, 'glow').setDisplaySize(70, 56).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.55));
       }));
     }
-    for (const n of townNpcs(c)) {
+    for (const n of this.isHub ? hubNpcs(c, low) : townNpcs(c)) {
       const spr = this.add.sprite(n.x * T + T / 2, n.y * T + T, 'spr_' + n.sprite, 0).setOrigin(0.5, 1);
       spr.play(`${n.sprite}_${n.dir}`); spr.anims.pause();
       this.units.add(spr);
       footShadow(this, this.shadows, spr);
       this.npcs.push({ n, spr });
     }
-    const pk = c.look === 'male' ? 'lead_m' : 'lead_f';
+    const pk = this.playerKey();
     this.player = this.add.sprite(this.px * T + T / 2, this.py * T + T, 'spr_' + pk, 0).setOrigin(0.5, 1);
     this.player.setData('key', pk);
     this.units.add(this.player);
     footShadow(this, this.shadows, this.player);
     this.face(this.dir);
     this.follow(true);
-    addLighting(this, c.step === 'town2' ? 'night' : 'day');
+    addLighting(this, c.step === 'town2' && !this.isHub ? 'night' : 'day');
     this.buildHud();
     this.setupInput();
     this.saveNow();
@@ -128,26 +179,28 @@ export class TownScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------ helpers
-  tileAt(x: number, y: number) { return TOWN_ROWS[y]?.[x] ?? 'T'; }
+  tileAt(x: number, y: number) { return this.rows[y]?.[x] ?? (this.isHub ? '~' : 'T'); }
   npcAt(x: number, y: number) { return this.npcs.find((e) => e.n.x === x && e.n.y === y); }
   walkable(x: number, y: number) {
-    const def = TOWN_LEGEND[this.tileAt(x, y)];
+    const def = this.legend[this.tileAt(x, y)];
     return !!def?.walk && !this.npcAt(x, y);
   }
   face(d: Dir) { this.dir = d; const k = this.player.getData('key'); this.player.play(`${k}_${d}`, true); this.player.anims.pause(); this.player.setFrame(['down', 'left', 'right', 'up'].indexOf(d) * 4); }
   follow(instant = false) {
     const W = this.scale.width, H = this.scale.height;
-    const ww = 24 * D, wh = 16 * D;
+    const ww = this.mw * D, wh = this.mh * D;
     const tx = ww <= W ? (W - ww) / 2 : Phaser.Math.Clamp(W / 2 - (this.px * D + D / 2), W - ww, 0);
     const ty = Phaser.Math.Clamp(H / 2 - (this.py * D + D / 2), H - wh, 0);
     if (instant) this.world.setPosition(Math.round(tx), Math.round(ty));
     else this.tweens.add({ targets: this.world, x: Math.round(tx), y: Math.round(ty), duration: 150 });
   }
-  saveNow() { Session.save({ kind: 'town', map: 'bellford', x: this.px, y: this.py, dir: this.dir }); }
+  saveNow() { Session.save({ kind: 'town', map: this.mapId, x: this.px, y: this.py, dir: this.dir }); }
   saveSoon() { this.saveTimer?.remove(); this.saveTimer = this.time.delayedCall(500, () => this.saveNow()); }
 
   objective(): string {
     const c = this.c;
+    if (this.isHub) return hubObjective(c, this.mapId === 'highwater_low');
+    if (c.chapter >= 2) return c.flags.c2_highwater ? 'The east gate leads back to Highwater.' : 'Leave by the east gate for the flooded border (The High Road).';
     switch (c.step) {
       case 'market': return c.flags.bought ? 'Head back across the square.' : "Buy two hot parcels at Marta's bakery (west).";
       case 'b1': return 'The Veyran vanguard still holds the square. Walk into it to fight.';
@@ -172,6 +225,7 @@ export class TownScene extends Phaser.Scene {
     this.refreshHud();
   }
   refreshHud() {
+    this.refreshPlayerLook();
     const c = this.c;
     this.goldText.setText(`${c.gold} gold${c.lucifer.contacted ? `     Control ${c.lucifer.control}` : ''}`);
     this.hint.setText(this.objective());
@@ -198,7 +252,7 @@ export class TownScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.busy || over.length) return;
       const tx = Math.floor((p.x - this.world.x) / D), ty = Math.floor((p.y - this.world.y) / D);
-      if (tx < 0 || ty < 0 || tx >= 24 || ty >= 16) return;
+      if (tx < 0 || ty < 0 || tx >= this.mw || ty >= this.mh) return;
       this.tapTile(tx, ty);
     });
   }
@@ -206,7 +260,8 @@ export class TownScene extends Phaser.Scene {
   dirTo(x: number, y: number): Dir { return x > this.px ? 'right' : x < this.px ? 'left' : y > this.py ? 'down' : 'up'; }
 
   bfs(tx: number, ty: number, adjacentOk: boolean): [number, number][] | null {
-    const key = (x: number, y: number) => y * 24 + x;
+    const W = this.mw;
+    const key = (x: number, y: number) => y * W + x;
     const prev = new Map<number, number>();
     const q: [number, number][] = [[this.px, this.py]];
     prev.set(key(this.px, this.py), -1);
@@ -216,7 +271,7 @@ export class TownScene extends Phaser.Scene {
       if (goal) {
         const out: [number, number][] = [];
         let k = key(x, y);
-        while (k !== key(this.px, this.py)) { out.unshift([k % 24, Math.floor(k / 24)]); k = prev.get(k)!; }
+        while (k !== key(this.px, this.py)) { out.unshift([k % W, Math.floor(k / W)]); k = prev.get(k)!; }
         return out;
       }
       for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
@@ -278,6 +333,7 @@ export class TownScene extends Phaser.Scene {
   // ------------------------------------------------------------------ story triggers
   async arrival() {
     const c = this.c;
+    if (this.isHub) { await this.hub.arrival(this.fromDefeat); this.fromDefeat = false; this.refreshHud(); return; }
     if (this.fromDefeat) {
       this.fromDefeat = false;
       await this.talk([{ s: 'Brother Aldo', p: 'priest', t: 'Back on your feet. The candles held. Your fallen friends are waiting for you here when you are ready.' }]);
@@ -296,6 +352,20 @@ export class TownScene extends Phaser.Scene {
 
   async arrived() {
     const c = this.c;
+    if (this.isHub) return this.hub.arrived();
+    if (c.chapter >= 2 && this.tileAt(this.px, this.py) === 'g') {
+      this.busy = true; this.path = [];
+      if (!c.flags.c2_highwater) {
+        const i = await choose(this, ['Head west (Battle: The High Road)', 'Stay in Bellford'], { t: 'The road west runs down into the flood.' });
+        if (i === 0) return startBattle(this, 'c2_01');
+      } else {
+        const i = await choose(this, ['Travel to Highwater', 'Stay in Bellford'], { t: 'The road to Highwater.' });
+        if (i === 0) return goHub(this);
+      }
+      this.busy = false;
+      this.tryStep('left');
+      return;
+    }
     if (c.step === 'market' && c.flags.bought && SQUARE(this.px, this.py) && !c.flags.swallowed) {
       this.busy = true; this.path = [];
       playScript(this, 'swallow');
@@ -348,6 +418,7 @@ export class TownScene extends Phaser.Scene {
       e.spr.play(`${e.n.sprite}_${({ up: 'down', down: 'up', left: 'right', right: 'left' } as const)[this.dir]}`); e.spr.anims.pause();
       return this.npcAction(e.n);
     }
+    if (this.isHub) return this.hub.interactTile(ch, x, y);
     if (ch === 'c') { const m = this.npcs.find((q) => q.n.id === 'marta'); if (m) return this.npcAction(m.n); }
     if (ch === 'D') return this.npcAction({ id: 'aldo', name: 'Brother Aldo', sprite: 'priest', x, y, dir: 'down', action: this.c.step === 'market' ? 'aldo_early' : 'sanctuary' });
     if (ch === 'A') return this.c.step === 'market' ? this.talk([{ t: 'An old campsite. Somebody left a very good stick here.' }]) : this.camp();
@@ -361,6 +432,8 @@ export class TownScene extends Phaser.Scene {
     const c = this.c;
     const a = n.action;
     if (NPC_LINES[a]) return this.talk(NPC_LINES[a]);
+    if (HUB_LINES[a]) return this.talk(HUB_LINES[a]);
+    if (a.startsWith('hw_')) return this.hub.npc(a);
     switch (a) {
       case 'baker': return this.baker();
       case 'sanctuary': return this.sanctuary();
@@ -460,30 +533,37 @@ export class TownScene extends Phaser.Scene {
   }
 
   statText(u: Unit) {
-    const w = u.equipped >= 0 ? ITEMS[u.items[u.equipped]].name : 'none';
-    return `HP ${u.hp}/${u.maxHp}  MP ${u.mp}/${u.maxMp}  ATK ${totalAtk(u)}  DEF ${u.def}  AGI ${u.agi}  MOV ${u.mov}  XP ${u.xp}/100  Weapon: ${w}`;
+    const w = weaponOf(u)?.name || 'none';
+    const acc = accessoryOf(u)?.name;
+    return `HP ${u.hp}/${u.maxHp}  MP ${u.mp}/${u.maxMp}  ATK ${totalAtk(u)}  DEF ${defOf(u)}  AGI ${u.agi}  MOV ${u.mov}  XP ${u.xp}/100  Weapon: ${w}${acc ? `  Accessory: ${acc}` : ''}`;
   }
 
   async unitMenu(u: Unit) {
     const c = this.c;
     for (;;) {
-      const rows = u.items.map((id, k) => ({ label: `${k === u.equipped ? '[E] ' : ''}${ITEMS[id].name}` }));
+      const rows = u.items.map((id, k) => ({ label: `${slotTag(u, k)}${ITEMS[id].name}` }));
       const i = await menu(this, `${u.name} • Lv${u.level} ${className(u)}`, rows.length ? rows : [{ label: '(no items)', enabled: false, reason: 'Nothing carried.' }], { info: this.statText(u) });
       if (i < 0 || !u.items.length) return;
       const it = ITEMS[u.items[i]];
       const opts: string[] = [];
       if (it.kind === 'weapon' && canEquip(u, it.id) && u.equipped !== i) opts.push('Equip');
+      if (it.kind === 'accessory') opts.push(u.accessory === i ? 'Take off' : 'Wear');
       if (!it.bound && c.roster.length > 1) opts.push('Give to…');
-      if (!it.bound) opts.push('Put in camp storage');
-      const j = await menu(this, it.name, opts.map((o) => ({ label: o })), { info: it.desc });
+      if (!it.bound) opts.push('Put in the camp chest');
+      const info = it.kind === 'weapon' || it.kind === 'accessory' ? compareText(u, it.id) : it.desc;
+      const j = await menu(this, it.name, opts.map((o) => ({ label: o })), { info: u.equipped === i ? `Equipped. ${it.desc}` : info });
       if (j < 0) continue;
       const o = opts[j];
-      if (o === 'Equip') { u.equipped = i; Audio.play('select'); }
+      if (o === 'Equip') {
+        u.equipped = i; Audio.play('select');
+        if (u.leader) Banter.hub(this, it.id.startsWith('second_thought') ? 'equip.SecondThought' : `equip.${it.weapon}`, it.id);
+      } else if (o === 'Wear') { u.accessory = i; Audio.play('select'); }
+      else if (o === 'Take off') { u.accessory = -1; }
       else if (o === 'Give to…') {
         const others = c.roster.filter((x) => x !== u);
         const k = await menu(this, `Give ${it.name} to`, others.map((x) => ({ label: `${x.name} (${x.items.length}/${MAX_ITEMS})`, enabled: x.items.length < MAX_ITEMS, reason: `${x.name}'s hands are full.` })));
-        if (k >= 0) { this.takeItem(u, i); others[k].items.push(it.id); autoEquip(others[k]); }
-      } else if (o.startsWith('Put')) { this.takeItem(u, i); c.storage.push(it.id); }
+        if (k >= 0) { const id = u.items[i]; this.takeItem(u, i); others[k].items.push(id); autoEquip(others[k]); }
+      } else if (o.startsWith('Put')) { toCamp(c, u.id, i); }
       this.saveNow();
     }
   }
@@ -491,6 +571,7 @@ export class TownScene extends Phaser.Scene {
   takeItem(u: Unit, i: number) {
     u.items.splice(i, 1);
     if (u.equipped === i) u.equipped = -1; else if (u.equipped > i) u.equipped--;
+    if (u.accessory != null) { if (u.accessory === i) u.accessory = -1; else if (u.accessory > i) u.accessory--; }
     autoEquip(u);
   }
 
@@ -561,8 +642,16 @@ export class TownScene extends Phaser.Scene {
   async camp() {
     this.busy = true;
     const c = this.c;
+    Banter.campVisit();
     for (;;) {
-      const i = await menu(this, 'Reserve camp', [{ label: 'Choose who deploys' }, { label: `Storage (${c.storage.length})`, enabled: c.storage.length > 0, reason: 'Storage is empty.' }], { info: 'The leader always deploys, with up to 11 companions.' });
+      const lead = leader(c);
+      const rows = [
+        { label: 'Choose who deploys' },
+        { label: `Camp chest (${c.storage.length})`, enabled: c.storage.length > 0, reason: 'The chest is empty.' },
+        { label: 'Store carried gear' },
+        { label: 'Recover the starter sword', enabled: recoverStarterSwordAvailable(c), reason: 'You still have it.' },
+      ];
+      const i = await menu(this, this.isHub ? 'Camp by the ferry' : 'Reserve camp', rows, { info: `The leader always deploys, with up to 11 companions. ${lead.name} can wield every weapon type.` });
       if (i < 0) break;
       if (i === 0) {
         for (;;) {
@@ -573,14 +662,36 @@ export class TownScene extends Phaser.Scene {
           if (err) toast(this, err, COL.red);
           this.saveNow();
         }
-      } else {
-        const k = await menu(this, 'Storage', c.storage.map((id) => ({ label: ITEMS[id].name })));
+      } else if (i === 1) {
+        const k = await menu(this, 'Camp chest', c.storage.map((id) => ({ label: ITEMS[id].name })));
         if (k < 0) continue;
         const id = c.storage[k];
-        const j = await menu(this, `Give ${ITEMS[id].name} to`, c.roster.map((u) => ({ label: `${u.name} (${u.items.length}/${MAX_ITEMS})`, enabled: u.items.length < MAX_ITEMS, reason: 'Hands full.' })));
-        if (j >= 0) { c.storage.splice(k, 1); c.roster[j].items.push(id); autoEquip(c.roster[j]); this.saveNow(); }
+        const it = ITEMS[id];
+        const j = await menu(this, `Give ${it.name} to`, c.roster.map((u) => ({
+          label: `${u.name} (${u.items.length}/${MAX_ITEMS})${it.kind === 'weapon' ? (canEquip(u, id) ? '' : '  cannot equip') : ''}`,
+          enabled: u.items.length < MAX_ITEMS, reason: 'Hands full: store something first.',
+        })), { info: it.desc });
+        if (j < 0) continue;
+        const u = c.roster[j];
+        const wearable = it.kind === 'accessory' || (it.kind === 'weapon' && canEquip(u, id));
+        let eq = false;
+        if (wearable) eq = (await choose(this, [it.kind === 'accessory' ? 'Carry and wear it' : 'Carry and equip it', 'Just carry it'], { t: compareText(u, id) })) === 0;
+        const err = fromCamp(c, k, u.id, eq);
+        if (err) toast(this, err, COL.red);
+        else if (eq && u.leader && it.kind === 'weapon') Banter.hub(this, id.startsWith('second_thought') ? 'equip.SecondThought' : `equip.${it.weapon}`, id);
+        this.saveNow();
+      } else if (i === 2) {
+        const k = await menu(this, 'Whose gear?', c.roster.map((u) => ({ label: `${u.name} (${u.items.length}/${MAX_ITEMS})`, enabled: u.items.length > 0, reason: 'Nothing carried.' })));
+        if (k < 0) continue;
+        const u = c.roster[k];
+        const j = await menu(this, `Store ${u.name}'s…`, u.items.map((id, n) => ({ label: `${slotTag(u, n)}${ITEMS[id].name}`, enabled: !ITEMS[id].bound, reason: 'That stays with its owner.' })));
+        if (j >= 0) { toCamp(c, u.id, j); this.saveNow(); }
+      } else if (i === 3) {
+        if (recoverStarterSword(c)) toast(this, 'The bronze sword is back in the camp chest.', COL.green);
+        this.saveNow();
       }
     }
     this.busy = false;
+    this.refreshHud();
   }
 }

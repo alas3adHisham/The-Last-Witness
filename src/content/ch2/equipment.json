@@ -1,0 +1,89 @@
+[
+ {
+  "name": "Reedbow",
+  "family": "bow",
+  "atkVsStarter": 0,
+  "minRange": 2,
+  "maxRange": 3,
+  "effect": "No adjacent shots. Unlimited ordinary arrows."
+ },
+ {
+  "name": "Tollkeeper",
+  "family": "lance",
+  "atkVsStarter": 1,
+  "minRange": 1,
+  "maxRange": 1,
+  "effect": "+2 ATK after moving at least 3 tiles from origin by Manhattan distance."
+ },
+ {
+  "name": "Lockpick",
+  "family": "dagger",
+  "atkVsStarter": -1,
+  "minRange": 1,
+  "maxRange": 1,
+  "effect": "+3 ATK if a second living ally is adjacent to target."
+ },
+ {
+  "name": "Sounding Rod",
+  "family": "spear",
+  "atkVsStarter": 0,
+  "minRange": 1,
+  "maxRange": 2,
+  "effect": "Can strike across a gap."
+ },
+ {
+  "name": "Millstone",
+  "family": "hammer",
+  "atkVsStarter": 1,
+  "minRange": 1,
+  "maxRange": 1,
+  "effect": "Ignore 2 DEF against armored foes only."
+ },
+ {
+  "name": "Ash Oar",
+  "family": "staff",
+  "atkVsStarter": 0,
+  "minRange": 1,
+  "maxRange": 1,
+  "effect": "After a hit, restore 2 HP to lowest HP adjacent wounded ally, once per action. No spells granted."
+ },
+ {
+  "name": "Bell Rope",
+  "family": "whip",
+  "atkVsStarter": -1,
+  "minRange": 2,
+  "maxRange": 2,
+  "effect": "On hit pull a surviving target 1 tile toward attacker if aligned and destination empty and legal. No bosses or objectives."
+ },
+ {
+  "name": "Breaker",
+  "family": "axe",
+  "atkVsStarter": 2,
+  "minRange": 1,
+  "maxRange": 1,
+  "effect": "−2 DEF until next activation after committing attack."
+ },
+ {
+  "name": "Second Thought",
+  "family": "sword",
+  "atkVsStarter": 1,
+  "minRange": 1,
+  "maxRange": 1,
+  "effect": "+1 DEF while equipped."
+ },
+ {
+  "name": "Waders",
+  "family": "accessory",
+  "effect": "Ford entry costs 1 if normally passable."
+ },
+ {
+  "name": "Brass Locket",
+  "family": "accessory",
+  "effect": "Reduce damaging spell hits by 2, minimum 1."
+ },
+ {
+  "name": "Dry Match",
+  "family": "accessory",
+  "effect": "Once per battle survive one lethal hit at 1 HP. Track per wearer AND item. No reset on swap."
+ }
+]

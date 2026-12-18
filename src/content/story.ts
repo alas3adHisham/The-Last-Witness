@@ -17,7 +17,16 @@ export type SNode =
   | { luc: LucDelta }
   | { recruit: string }
   | { contact: true }
-  | { gold: number };
+  /** gold change; with `once`, applied a single time per save (reload-safe) */
+  | { gold: number; once?: string }
+  /** items into the shared camp chest, once per save */
+  | { store: string; n?: number; once: string }
+  | { ifEq: [string, string | number | boolean]; goto: string }
+  | { ifGoldBelow: number; goto: string }
+  /** a Lucifer banter cue that is part of a scene (respects the banter rules) */
+  | { cue: string };
+
+import { SCRIPTS2 } from './story2';
 
 const L = 'Lucifer';
 
@@ -208,6 +217,8 @@ export const SCRIPTS: Record<string, SNode[]> = {
     { t: 'Chapter 1 • Small Change • Complete' },
   ],
 };
+
+Object.assign(SCRIPTS, SCRIPTS2);
 
 /** Map a campaign step to the speaker shown as the hero's portrait. */
 export function fill(s: string, hero: string) { return s.replace(/\{hero\}/g, hero); }

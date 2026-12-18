@@ -6,7 +6,17 @@ swallows a coin, and with it the fallen angel Lucifer.
 
 **Status:** Chapter 1, *Small Change*, is fully playable: the Bellford market, story scenes, recruitment,
 a town with shop / sanctuary / reserve camp, and three tactical battles (Market Steps, Two Roads, The
-Empty Cell). Chapters 2 to 8 are **in development** and are marked that way in the game.
+Empty Cell).
+
+Chapter 2, *Highwater*, follows on from a finished Chapter 1 save (older saves are upgraded with a
+backup). It has six main battles and two optional contracts, starting from the flooded hub town of
+Highwater. Recruit Mara and Edda, and choose which bank to save. The leader can now equip any physical
+weapon family (bow, lance, dagger, spear, hammer, staff, whip, axe, sword) in both chapters, switch for
+free before acting, and Back undoes the switch. Lucifer makes the occasional private remark (Settings or
+the battle menu turns this off; the history is readable).
+
+Chapter 3, *The Imperial Foundry*, and chapters 4 to 8 are **in development** and are marked that way in
+the game. After Chapter 2 you can travel freely between Highwater and Bellford.
 
 ## Play
 
@@ -18,7 +28,8 @@ npm run preview    # serve dist/ on http://localhost:4174
 ```
 
 Controls: tap where you want to walk or what you want to talk to; in battle tap a blue tile twice to
-move, then choose Attack / Magic / Item / Stay. Back undoes the move until you confirm an action. Tap
+move, then choose Attack / Magic / Item / Stay. Ending a move on a chest, bell, wheel or valve turns
+Stay into the interaction ("Stay • Open chest"). Back undoes the move until you confirm an action. Tap
 any enemy to see where it can reach. Drag to pan the map. Keyboard: arrows/WASD, Enter/Space/Z to
 confirm, Esc/X/Backspace for Back, M for the party menu.
 

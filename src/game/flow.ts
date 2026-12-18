@@ -6,11 +6,14 @@ import { deploymentList, finishBattle } from '../sim/campaign';
 import type { BattleState } from '../sim/battle';
 import { SANCTUARY_SPOT } from '../content/town';
 import { REPLAY_SLOT } from '../save/format';
+import { c2Reward, commitCh2Victory } from '../sim/chapter2';
+import { HW_SANCTUARY, HW_ARRIVE, HW_LOW_START } from '../content/highwater';
+import { Banter } from './banter';
 
 export const REWARDS: Record<string, number> = { b1: 30, b2: 50, b3: 80 };
 const AFTER_DEFEAT_STEP: Record<string, string> = { b1: 'b1', b2: 'town1', b3: 'town2' };
 
-function go(scene: Phaser.Scene, key: string, data?: object) {
+export function go(scene: Phaser.Scene, key: string, data?: object) {
   scene.cameras.main.fadeOut(250, 0, 0, 0);
   scene.cameras.main.once('camerafadeoutcomplete', () => {
     for (const s of scene.scene.manager.getScenes(true)) if (s.scene.key !== key && s.scene.key !== scene.scene.key) scene.scene.stop(s.scene.key);
@@ -22,8 +25,27 @@ export function resumeGame(scene: Phaser.Scene) {
   const r = Session.resume!;
   if (r.kind === 'battle') return go(scene, 'Battle', { state: r.battle });
   if (r.kind === 'scene') return go(scene, 'Story', { id: r.id, index: r.index });
-  if (Session.c.step === 'done') return go(scene, 'ChapterEnd');
-  return go(scene, 'Town', { x: r.x, y: r.y, dir: r.dir });
+  if (Session.c.step === 'done') return go(scene, 'ChapterEnd', { chapter: 1 });
+  return go(scene, 'Town', { map: r.map, x: r.x, y: r.y, dir: r.dir });
+}
+
+/** Leave the Chapter 1 ending for Chapter 2: keep a sandbox copy for Chapter Replay, then open on the prison door. */
+export function startChapter2(scene: Phaser.Scene) {
+  const c = Session.c;
+  if (c.chapter < 2) {
+    if (!isReplay()) Session.storeCh2Snapshot();
+    c.chapter = 2;
+    c.step = 'c2';
+  }
+  playScript(scene, 'c2_open');
+}
+
+export function goHub(scene: Phaser.Scene, spot: { x: number; y: number; dir: 'up' | 'down' | 'left' | 'right' } = HW_ARRIVE, extra: object = {}) {
+  const c = Session.c;
+  const map = c.step === 'c2_closing' || c.step === 'c2_done' ? 'highwater_low' : 'highwater';
+  const at = map === 'highwater_low' && spot === HW_ARRIVE ? HW_LOW_START : spot;
+  Session.save({ kind: 'town', map, x: at.x, y: at.y, dir: at.dir });
+  go(scene, 'Town', { map, ...at, ...extra });
 }
 
 export function playScript(scene: Phaser.Scene, id: string) {
@@ -31,10 +53,12 @@ export function playScript(scene: Phaser.Scene, id: string) {
   go(scene, 'Story', { id, index: 0 });
 }
 
-export function startBattle(scene: Phaser.Scene, id: 'b1' | 'b2' | 'b3') {
+export function startBattle(scene: Phaser.Scene, id: string, options?: Record<string, unknown>) {
   const c = Session.c;
-  c.step = id;
-  const st = setupBattle(BATTLES[id], { allies: deploymentList(c), flags: c.flags, lucifer: c.lucifer, seed: (Math.random() * 2 ** 31) >>> 0 });
+  if (!id.startsWith('c2_')) c.step = id;
+  if (id === 'c2_06') c.flags.c2_entered06 = true; // contracts close when the party enters 06
+  Banter.battleStart();
+  const st = setupBattle(BATTLES[id], { allies: deploymentList(c), flags: c.flags, lucifer: c.lucifer, seed: (Math.random() * 2 ** 31) >>> 0, options, rosterOrder: c.roster.map((u) => u.id) });
   Session.save({ kind: 'battle', battle: st });
   go(scene, 'Battle', { state: st, fresh: true });
 }
@@ -53,7 +77,27 @@ export function afterScript(scene: Phaser.Scene, id: string) {
       c.step = 'done';
       Session.save({ kind: 'town', map: 'bellford', x: 12, y: 10, dir: 'down' });
       Session.unlockReplay();
-      return go(scene, 'ChapterEnd');
+      return go(scene, 'ChapterEnd', { chapter: 1 });
+    // ---------------------------------------------------------------- Chapter 2
+    case 'c2_open': return startBattle(scene, 'c2_01');
+    case 'c2_after01': return playScript(scene, 'c2_arrive');
+    case 'c2_arrive': c.flags.c2_arrived = true; return goHub(scene);
+    case 'c2_pre02': return startBattle(scene, 'c2_02');
+    case 'c2_preA': return startBattle(scene, 'c2_A');
+    case 'c2_pre03': return startBattle(scene, 'c2_03');
+    case 'c2_pre04': return startBattle(scene, 'c2_04');
+    case 'c2_preB': return startBattle(scene, 'c2_B');
+    case 'c2_pre05': return startBattle(scene, 'c2_05', pendingOptions);
+    case 'c2_pre06': return startBattle(scene, 'c2_06');
+    case 'c2_after02': case 'c2_afterA': case 'c2_after03': case 'c2_after04': case 'c2_afterB': case 'c2_after05':
+      return goHub(scene);
+    case 'c2_after06': c.step = 'c2_closing'; return playScript(scene, 'c2_closing');
+    case 'c2_closing': return goHub(scene);
+    case 'c2_handcar':
+      c.step = 'c2_done';
+      Session.save({ kind: 'town', map: 'highwater_low', x: HW_LOW_START.x, y: HW_LOW_START.y, dir: HW_LOW_START.dir });
+      Session.unlockReplay();
+      return go(scene, 'ChapterEnd', { chapter: 2 });
     default:
       return go(scene, 'Town', { x: 12, y: 10, dir: 'down' });
   }
@@ -62,8 +106,16 @@ export function afterScript(scene: Phaser.Scene, id: string) {
 export interface EndInfo { message: string; next: () => void }
 
 /** Apply a finished battle to the campaign and return what to show/do next. */
+/** Plan options chosen before deployment (Pip's raft). */
+let pendingOptions: Record<string, unknown> | undefined;
+export function playBattleIntro(scene: Phaser.Scene, id: string, options?: Record<string, unknown>) {
+  pendingOptions = options;
+  playScript(scene, `c2_pre${id.slice(3)}`);
+}
+
 export function endBattle(scene: Phaser.Scene, st: BattleState): EndInfo {
   const c = Session.c;
+  if (st.defId.startsWith('c2_')) return endCh2Battle(scene, st);
   const res = finishBattle(c, st, REWARDS[st.defId] || 0);
   if (st.outcome === 'victory') {
     const next = st.defId === 'b1' ? 'after_b1' : st.defId === 'b2' ? 'after_b2' : 'end1';
@@ -77,5 +129,26 @@ export function endBattle(scene: Phaser.Scene, st: BattleState): EndInfo {
   return { message: res.message, next: () => go(scene, 'Town', { ...spot, fromDefeat: st.outcome === 'defeat' }) };
 }
 
+function endCh2Battle(scene: Phaser.Scene, st: BattleState): EndInfo {
+  const c = Session.c;
+  const reward = st.outcome === 'victory' ? c2Reward(c, st.defId) : 0;
+  const notes = st.outcome === 'victory' ? commitCh2Victory(c, st) : [];
+  const res = finishBattle(c, st, reward);
+  Banter.battleEnd();
+  if (st.outcome === 'victory') {
+    const next = `c2_after${st.defId.slice(3)}`;
+    Session.save({ kind: 'scene', id: next, index: 0 });
+    const msg = reward ? res.message : 'Victory!';
+    return { message: [msg, ...notes].join('\n'), next: () => go(scene, 'Story', { id: next, index: 0 }) };
+  }
+  // defeat or retreat: back to the sanctuary boat (or Bellford before Highwater is reached)
+  if (!c.flags.c2_highwater) {
+    const spot = SANCTUARY_SPOT;
+    Session.save({ kind: 'town', map: 'bellford', x: spot.x, y: spot.y, dir: spot.dir });
+    return { message: res.message, next: () => go(scene, 'Town', { map: 'bellford', ...spot, fromDefeat: st.outcome === 'defeat' }) };
+  }
+  return { message: res.message, next: () => goHub(scene, HW_SANCTUARY, { fromDefeat: st.outcome === 'defeat' }) };
+}
+
 export function isReplay() { return Session.slot === REPLAY_SLOT; }
-export { go };
+

@@ -1,7 +1,7 @@
 // Campaign state: roster, gold, story flags, Lucifer, and what happens between battles.
 // Pure and serializable; the save system stores this object as-is.
-import { HEROES, ITEMS, MAX_DEPLOY_COMPANIONS, MAX_ITEMS } from './data';
-import { type Unit, unitFromTemplate, canPromote, promote, autoEquip } from './units';
+import { HEROES, ITEMS, MAX_DEPLOY_COMPANIONS, MAX_ITEMS, RECRUITS } from './data';
+import { type Unit, unitFromTemplate, unitAtLevel, canPromote, promote, autoEquip, takeItem } from './units';
 import { type LuciferState, newLucifer } from './lucifer';
 import type { BattleState } from './battle';
 
@@ -22,7 +22,21 @@ export interface Campaign {
   battlesWon: string[];
   /** counts for the results screen */
   stats: { defeats: number; retreats: number; turns: number };
+  /** Lucifer's spontaneous lines: used ids (once per save), counters and a readable history */
+  banter: BanterState;
 }
+
+export interface BanterState {
+  used: string[];
+  history: { key: string; text: string; at: string }[];
+  /** weapon families the leader has committed to (for the starter-sword callback) */
+  families: string[];
+  /** lines spoken since the last camp visit */
+  sinceCamp: number;
+  /** counters for the current encounter (saved, so a reload can't replay a line or exceed a limit) */
+  enc: { count: number; lastRound: number; suppressThrough: number };
+}
+export const newBanter = (): BanterState => ({ used: [], history: [], families: [], sinceCamp: 0, enc: { count: 0, lastRound: -1, suppressThrough: -1 } });
 
 export function newCampaign(heroName: string, look: 'male' | 'female'): Campaign {
   const lead = unitFromTemplate(HEROES.lead, 'lead', 'ally', 1, {
@@ -31,7 +45,7 @@ export function newCampaign(heroName: string, look: 'male' | 'female'): Campaign
   lead.items.push('retreat_horn');
   return {
     heroName, look, chapter: 1, step: 'market', gold: 12, roster: [lead], deploy: [], storage: [],
-    flags: {}, lucifer: newLucifer(), battlesWon: [], stats: { defeats: 0, retreats: 0, turns: 0 },
+    flags: {}, lucifer: newLucifer(), battlesWon: [], stats: { defeats: 0, retreats: 0, turns: 0 }, banter: newBanter(),
   };
 }
 
@@ -40,7 +54,8 @@ export function hasRecruit(c: Campaign, key: string) { return c.roster.some((u) 
 /** Recruitment is permanent and can never be duplicated (retries, replays, reloads). */
 export function addRecruit(c: Campaign, key: string): Unit | null {
   if (hasRecruit(c, key)) return null;
-  const u = unitFromTemplate(HEROES[key], key, 'ally', 1);
+  const r = RECRUITS[key];
+  const u = r ? unitAtLevel(r, key, 'ally', r.level || 1) : unitFromTemplate(HEROES[key], key, 'ally', 1);
   c.roster.push(u);
   if (deployedCompanions(c).length < MAX_DEPLOY_COMPANIONS) c.deploy.push(key);
   return u;
@@ -99,11 +114,9 @@ export function buy(c: Campaign, itemId: string, unitId: string): string | null 
 export function sell(c: Campaign, unitId: string, slot: number): string | null {
   const u = c.roster.find((x) => x.id === unitId)!;
   const it = ITEMS[u.items[slot]];
-  if (!it || it.bound) return 'That cannot be sold.';
+  if (!it || it.bound || it.keepsake || it.unique) return 'That cannot be sold. You can leave it in the camp chest instead.';
   c.gold += Math.floor(it.price / 2);
-  u.items.splice(slot, 1);
-  if (u.equipped === slot) u.equipped = -1; else if (u.equipped > slot) u.equipped--;
-  autoEquip(u);
+  takeItem(u, slot);
   return null;
 }
 
@@ -117,7 +130,8 @@ function copyBack(c: Campaign, b: BattleState) {
       if (deployedCompanions(c).length < MAX_DEPLOY_COMPANIONS) c.deploy.push(r.id);
     }
     const fallen = !bu.alive;
-    Object.assign(r, structuredClone(bu), { x: 0, y: 0, side: 'ally', alive: true, fallen: fallen && !bu.leader, joinRound: 0, alert: false });
+    Object.assign(r, structuredClone(bu), { x: 0, y: 0, side: 'ally', alive: true, fallen: fallen && !bu.leader, joinRound: 0, alert: false, exposed: 0 });
+    delete r.lastStand;
     r.hp = r.maxHp; r.mp = r.maxMp; // rest after every battle
   }
 }
@@ -128,9 +142,11 @@ export function commitPermanent(c: Campaign, b: BattleState) {
   for (const f of b.opened) {
     if (c.flags[f]) continue;
     c.flags[f] = true;
-    const stored = b.flags['stored:' + f]; // chest loot that went to the reserve camp because hands were full
+    const stored = b.flags['stored:' + f]; // legacy (Chapter 1 builds): chest loot that went to camp
     if (typeof stored === 'string') c.storage.push(stored);
   }
+  // finds and displaced gear sent to the shared camp chest; drained so it can never be added twice
+  if (b.toStorage?.length) { c.storage.push(...b.toStorage); b.toStorage = []; }
 }
 
 export interface BattleResult { goldChange: number; message: string }
@@ -146,6 +162,11 @@ export function finishBattle(c: Campaign, b: BattleState, reward: number): Battl
   c.stats.turns += b.turnsTaken;
   if (b.outcome === 'victory') {
     c.gold += reward;
+    // remember how Chapter 1's offer was answered (Chapter 2 opens with a line that depends on it)
+    if (b.defId === 'b3' && !c.flags.ch1_offer) {
+      if (b.flags.offerAccepted) c.flags.ch1_offer = 'accepted';
+      else if (b.flags.offerRefused) c.flags.ch1_offer = 'refused';
+    }
     // Brann catches up after Two Roads even if the party took the ford, so both routes stay viable.
     if (b.defId === 'b2' && !hasRecruit(c, 'brann')) { addRecruit(c, 'brann'); c.flags.recruit_brann = true; c.flags.brann_late = true; }
     if (b.defId === 'b2' && c.flags.found_ferryman && !hasRecruit(c, 'ivo')) { addRecruit(c, 'ivo'); c.flags.recruit_ivo = true; }

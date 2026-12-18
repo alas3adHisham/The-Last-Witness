@@ -1,0 +1,194 @@
+[
+ {
+  "event": "equip.bow",
+  "text": "Ah. We’ve decided to have this disagreement from over here."
+ },
+ {
+  "event": "bow.adjacentRejected",
+  "text": "Any closer and you’ll have to post the arrow through him."
+ },
+ {
+  "event": "bow.killAcrossRiver",
+  "text": "I take back what I said about the bridge."
+ },
+ {
+  "event": "equip.lance",
+  "text": "You’ve acquired the difficult half of a cavalry unit."
+ },
+ {
+  "event": "lance.firstChargeHit",
+  "text": "There. For a moment I almost heard hooves."
+ },
+ {
+  "event": "equip.dagger",
+  "text": "Is the rest of it still in the chest?"
+ },
+ {
+  "event": "dagger.firstFlankKill",
+  "text": "I owe the little knife an apology."
+ },
+ {
+  "event": "equip.spear",
+  "text": "Pointed end away from us. I’m invested in this now."
+ },
+ {
+  "event": "equip.hammer",
+  "text": "Finally. A key that fits every door."
+ },
+ {
+  "event": "hammer.firstArmoredKill",
+  "text": "That was a very expensive sound."
+ },
+ {
+  "event": "equip.staff",
+  "text": "Careful. People are going to start asking you for advice."
+ },
+ {
+  "event": "staff.firstHeal",
+  "text": "You hit one man and another feels better. I understand medicine now."
+ },
+ {
+  "event": "equip.whip",
+  "text": "You were given a perfectly good sword. I remember it distinctly."
+ },
+ {
+  "event": "whip.firstPull",
+  "text": "He was coming over anyway."
+ },
+ {
+  "event": "equip.axe",
+  "text": "Somewhere, a perfectly innocent tree is getting nervous."
+ },
+ {
+  "event": "equip.SecondThought",
+  "text": "A second thought. I knew we’d get there eventually."
+ },
+ {
+  "event": "starterSword.returnAfterThreeFamilies",
+  "text": "We’ve toured the entire armory to arrive back at breakfast."
+ },
+ {
+  "event": "weapons.thirdSwapSameTurn",
+  "text": "Do take your time. I’ve only ever waited ten thousand years."
+ },
+ {
+  "event": "inventory.firstOverflow",
+  "text": "I’ll hold it. Oh, wait. No hands."
+ },
+ {
+  "event": "camp.firstFreeVoucher",
+  "text": "A gift from a merchant. Check both pockets."
+ },
+ {
+  "event": "camp.recoverMissedChest",
+  "text": "You walked past it. He picked it up. And now you’re paying him. Excellent trade."
+ },
+ {
+  "event": "hub.firstTollSign",
+  "text": "They’re charging admission to a flood."
+ },
+ {
+  "event": "hub.firstBoatSanctuary",
+  "text": "I’ve been expelled from grander places of worship. Never a floating one."
+ },
+ {
+  "event": "hub.returnWithWaders",
+  "text": "Dry feet. I hadn’t realized how much I’d missed having those."
+ },
+ {
+  "event": "hub.inspectBreadChange",
+  "text": "If you buy another loaf, get the one with olives."
+ },
+ {
+  "event": "hub.inspectLedgerAfterKeepingPurse",
+  "text": "Would you like me to read your entry aloud?"
+ },
+ {
+  "event": "hub.repayPurse",
+  "text": "That was almost painless. For me."
+ },
+ {
+  "event": "A.openSecondCage",
+  "text": "Remind me never to underestimate a man with a bathtub."
+ },
+ {
+  "event": "A.pipAndMaraAtCamp",
+  "text": "Your navy now outnumbers your horses."
+ },
+ {
+  "event": "03.firstWrongBell",
+  "text": "Somewhere, a very punctual cow has just gone home."
+ },
+ {
+  "event": "03.nextCorrectAfterWrong",
+  "text": "Beautiful. Let’s never perform the first version again."
+ },
+ {
+  "event": "04.breakWorkshopCrate",
+  "text": "If anyone asks, it was structurally unsound."
+ },
+ {
+  "event": "05.saveBothWithRaft",
+  "text": "I owe that bathtub an apology."
+ },
+ {
+  "event": "06.closeBothValves",
+  "text": "Look at that. We’ve defeated plumbing."
+ },
+ {
+  "event": "06.heroDodgesOlt",
+  "text": "He charges for everything except the miss."
+ },
+ {
+  "event": "combat.heroMissesTwiceConsecutive",
+  "text": "Do you want me to ask him to stand a little more still?"
+ },
+ {
+  "event": "combat.heroDodgesTwiceConsecutive",
+  "text": "You’re far more talented at the part where you don’t get hit."
+ },
+ {
+  "event": "combat.heroDealsOne",
+  "text": "A warning scratch. Very diplomatic."
+ },
+ {
+  "event": "combat.enemyOverkillByTen",
+  "text": "I believe he understood you the first time."
+ },
+ {
+  "event": "combat.healOneEffectiveHP",
+  "text": "Good. That bruise had begun to worry me."
+ },
+ {
+  "event": "combat.firstHornRetreat",
+  "text": "A bold advance toward familiar surroundings."
+ },
+ {
+  "event": "combat.firstAllyRescueAtOneHP",
+  "text": "Good. I was rather enjoying that one."
+ },
+ {
+  "event": "combat.heroEndsThirdTurnUnmoved",
+  "text": "Should I tell the others we’ve settled here?"
+ },
+ {
+  "event": "combat.firstFullRoundOfMisses",
+  "text": "Do you suppose both sides could simply agree to go home?"
+ },
+ {
+  "event": "combat.firstEnemyMedicHealsCaptain",
+  "text": "He’s going to keep doing that, you know."
+ },
+ {
+  "event": "combat.heroSurvivesDryMatch",
+  "text": "For the record, that was the match."
+ },
+ {
+  "event": "combat.firstFordCrossingInWaders",
+  "text": "Thousands of years of human ingenuity. Boots."
+ },
+ {
+  "event": "combat.heroReturnsToSameTileAfterUndoTwice",
+  "text": "I’ve grown quite fond of this particular square."
+ }
+]

@@ -2,7 +2,7 @@
 import { COVER, type Terrain } from './terrain';
 import { SPELLS, type SpellId } from './data';
 import { type RngState, chance, int } from './rng';
-import { type Unit, totalAtk } from './units';
+import { type Unit, totalAtk, defOf, wears } from './units';
 
 export const DODGE = 0.05;
 export const CRIT = 0.06;
@@ -13,9 +13,9 @@ export function coverFor(defender: Unit, t: Terrain): number {
 }
 
 /** Probable ordinary damage shown to the player (no dodge/crit/variance revealed). */
-export function previewDamage(att: Unit, def: Unit, t: Terrain, atkBonus = 0, ignoreCover = false): number {
+export function previewDamage(att: Unit, def: Unit, t: Terrain, atkBonus = 0, ignoreCover = false, ignoreDef = 0): number {
   const cover = ignoreCover ? 0 : coverFor(def, t);
-  return Math.max(1, Math.floor((totalAtk(att) + atkBonus - def.def) * (1 - cover)));
+  return Math.max(1, Math.floor((totalAtk(att) + atkBonus - Math.max(0, defOf(def) - ignoreDef)) * (1 - cover)));
 }
 
 export interface Strike {
@@ -26,32 +26,44 @@ export interface Strike {
   hpBefore: number;
   hpAfter: number;
   second: boolean;
+  /** Dry Match: the blow would have been lethal; the target clung on at 1 HP */
+  saved?: boolean;
 }
 
-function oneStrike(r: RngState, att: Unit, def: Unit, t: Terrain, second: boolean, atkBonus: number, ignoreCover: boolean): Strike {
+/** Apply damage respecting a pending last stand (Dry Match). Returns true if the last stand triggered. */
+export function hurt(u: Unit, dmg: number): boolean {
+  if (u.lastStand && dmg >= u.hp && u.hp > 0) { u.hp = 1; u.lastStand = false; return true; }
+  u.hp = Math.max(0, u.hp - dmg);
+  return false;
+}
+
+function oneStrike(r: RngState, att: Unit, def: Unit, t: Terrain, second: boolean, atkBonus: number, ignoreCover: boolean, ignoreDef: number): Strike {
   const hpBefore = def.hp;
   if (chance(r, DODGE)) return { attacker: att.id, target: def.id, result: 'miss', damage: 0, hpBefore, hpAfter: hpBefore, second };
   const cover = ignoreCover ? 0 : coverFor(def, t);
-  let dmg = Math.max(1, Math.floor((totalAtk(att) + atkBonus - def.def + int(r, -1, 1)) * (1 - cover)));
+  let dmg = Math.max(1, Math.floor((totalAtk(att) + atkBonus - Math.max(0, defOf(def) - ignoreDef) + int(r, -1, 1)) * (1 - cover)));
   const crit = chance(r, CRIT);
   if (crit) dmg = Math.floor(dmg * 1.5);
-  def.hp = Math.max(0, def.hp - dmg);
-  return { attacker: att.id, target: def.id, result: crit ? 'crit' : 'hit', damage: dmg, hpBefore, hpAfter: def.hp, second };
+  const saved = hurt(def, dmg);
+  return { attacker: att.id, target: def.id, result: crit ? 'crit' : 'hit', damage: dmg, hpBefore, hpAfter: def.hp, second, ...(saved ? { saved } : {}) };
 }
 
 /** One attack sequence: a strike and a 5% chance of a second strike if the target survives. No retaliation. */
-export function resolveAttack(r: RngState, att: Unit, def: Unit, t: Terrain, atkBonus = 0, ignoreCover = false): Strike[] {
-  const out = [oneStrike(r, att, def, t, false, atkBonus, ignoreCover)];
-  if (def.hp > 0 && chance(r, SECOND)) out.push(oneStrike(r, att, def, t, true, atkBonus, ignoreCover));
+export function resolveAttack(r: RngState, att: Unit, def: Unit, t: Terrain, atkBonus = 0, ignoreCover = false, ignoreDef = 0): Strike[] {
+  const out = [oneStrike(r, att, def, t, false, atkBonus, ignoreCover, ignoreDef)];
+  if (def.hp > 0 && chance(r, SECOND)) out.push(oneStrike(r, att, def, t, true, atkBonus, ignoreCover, ignoreDef));
   return out;
 }
 
-export interface SpellHit { target: string; amount: number; hpBefore: number; hpAfter: number; heal: boolean }
+export interface SpellHit { target: string; amount: number; hpBefore: number; hpAfter: number; heal: boolean; saved?: boolean }
 
 export function spellAmount(id: SpellId, rank: 1 | 2, target: Unit): number {
   const s = SPELLS[id];
   const base = s.power[rank - 1];
-  return s.kind === 'heal' ? base : Math.max(1, Math.floor(base * (1 - target.res)));
+  if (s.kind === 'heal') return base;
+  const dmg = Math.max(1, Math.floor(base * (1 - target.res)));
+  // Brass Locket: damaging spell hits are reduced by 2, minimum 1
+  return wears(target, 'brass_locket') ? Math.max(1, dmg - 2) : dmg;
 }
 
 /** Area of a spell: rank I = centre only, rank II = centre + cardinal neighbours. */
@@ -64,8 +76,9 @@ export function applySpell(id: SpellId, rank: 1 | 2, targets: Unit[]): SpellHit[
   return targets.map((t) => {
     const hpBefore = t.hp;
     const amt = spellAmount(id, rank, t);
-    t.hp = heal ? Math.min(t.maxHp, t.hp + amt) : Math.max(0, t.hp - amt);
-    return { target: t.id, amount: Math.abs(t.hp - hpBefore), hpBefore, hpAfter: t.hp, heal };
+    let saved = false;
+    if (heal) t.hp = Math.min(t.maxHp, t.hp + amt); else saved = hurt(t, amt);
+    return { target: t.id, amount: Math.abs(t.hp - hpBefore), hpBefore, hpAfter: t.hp, heal, ...(saved ? { saved } : {}) };
   });
 }
 

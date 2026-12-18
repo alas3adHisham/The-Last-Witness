@@ -1,7 +1,8 @@
 // Chapter 1 battle definitions and their scripting hooks.
-import { type BattleState, type BEvent, type Objective, registerHooks, newBattle, recruit, addUnit, unitById, leaderOf, living } from '../sim/battle';
+import { type BattleState, type BEvent, type Objective, type Site, registerHooks, newBattle, recruit, addUnit, unitById, leaderOf, living } from '../sim/battle';
 import { ENEMIES, HEROES } from '../sim/data';
-import { type Unit, type AiType, unitFromTemplate } from '../sim/units';
+import { C2_BATTLES, setupCh2 } from './ch2';
+import { type Unit, type AiType, unitFromTemplate, unitAtLevel } from '../sim/units';
 import { manhattan, unitAt } from '../sim/movement';
 import { parseMap, setTile, type ParsedMap } from './maps';
 import type { LuciferState } from '../sim/lucifer';
@@ -18,6 +19,11 @@ export interface BattleDef {
   enemies: EnemySpawn[];
   music: string;
   chests?: { x: number; y: number; item: string; flag: string }[];
+  /** interaction tiles besides chests */
+  sites?: Site[];
+  chapter?: number;
+  /** enemy stats are already at their level (Chapter 2 JSON); level only scales XP */
+  fixedLevel?: boolean;
 }
 
 // ---------------------------------------------------------------- Battle 1: Market Steps (14 x 10)
@@ -105,13 +111,17 @@ export const B3: BattleDef = {
   ],
 };
 
-export const BATTLES: Record<string, BattleDef> = { b1: B1, b2: B2, b3: B3 };
+export const BATTLES: Record<string, BattleDef> = { b1: B1, b2: B2, b3: B3, ...C2_BATTLES };
 
 export interface SetupInput {
   allies: Unit[];          // leader first, already chosen for deployment
   flags: Record<string, unknown>;
   lucifer: LuciferState | null;
   seed: number;
+  /** pre-battle plan choices (e.g. Pip's raft in Which Bank?) */
+  options?: Record<string, unknown>;
+  /** campaign roster ids in order (tie-breaks) */
+  rosterOrder?: string[];
 }
 
 function neutral(id: string, tplKey: string, name: string, x: number, y: number, sprite: string): Unit {
@@ -128,7 +138,8 @@ export function setupBattle(def: BattleDef, inp: SetupInput): BattleState {
   });
   for (const e of def.enemies) {
     const tpl = ENEMIES[e.tpl];
-    units.push(unitFromTemplate(tpl, e.id, 'enemy', e.level, { x: e.x, y: e.y, ai: e.ai, name: e.name || tpl.name }));
+    const extra = { x: e.x, y: e.y, ai: e.ai, name: e.name || tpl.name };
+    units.push(def.fixedLevel ? unitAtLevel(tpl, e.id, 'enemy', e.level, extra) : unitFromTemplate(tpl, e.id, 'enemy', e.level, extra));
   }
   const flags: BattleState['flags'] = {};
   if (def.id === 'b2') {
@@ -143,8 +154,15 @@ export function setupBattle(def: BattleDef, inp: SetupInput): BattleState {
     flags.shortcut = true;
     setTile(map, 6, 9, 'B');
   }
-  const st = newBattle({ defId: def.id, map, units, objective: def.objective, seed: inp.seed, lucifer: inp.lucifer, flags });
-  for (const c of def.chests || []) if (!inp.flags[c.flag]) st.flags['chest:' + c.flag] = `${c.x},${c.y},${c.item}`;
+  const st = newBattle({ defId: def.id, map, units, objective: def.objective, seed: inp.seed, lucifer: inp.lucifer, flags, chapter: def.chapter || 1 });
+  // chests are Stay interactions; a claimed chest (campaign flag) never comes back
+  st.sites = (def.sites || []).map((k) => ({ ...k }));
+  for (const c of def.chests || []) {
+    if (inp.flags[c.flag]) continue;
+    st.sites.push({ id: c.flag, kind: 'chest', x: c.x, y: c.y, label: 'Open chest', item: c.item, flag: c.flag });
+  }
+  st.toStorage = [];
+  if ((def.chapter || 1) === 2) setupCh2(st, inp);
   (st as BattleState & { tiles?: string[] }).map = map;
   return st;
 }
@@ -152,20 +170,6 @@ export function setupBattle(def: BattleDef, inp: SetupInput): BattleState {
 const say = (ev: BEvent[], s: string, text: string) => ev.push({ t: 'say', s, text });
 const once = (st: BattleState, key: string) => { if (st.flags[key]) return false; st.flags[key] = true; return true; };
 
-function chestCheck(st: BattleState, u: Unit, ev: BEvent[]) {
-  for (const [k, v] of Object.entries(st.flags)) {
-    if (!k.startsWith('chest:') || typeof v !== 'string') continue;
-    const [x, y, item] = v.split(',');
-    if (u.side === 'ally' && u.x === +x && u.y === +y) {
-      delete st.flags[k];
-      const flag = k.slice(6);
-      const stored = u.items.length >= 4;
-      if (!stored) u.items.push(item); else st.flags['stored:' + flag] = item;
-      st.opened.push(flag);
-      ev.push({ t: 'chest', id: u.id, item, flag, stored });
-    }
-  }
-}
 
 // ---------------------------------------------------------------- hooks
 registerHooks('b1', {
@@ -191,7 +195,6 @@ registerHooks('b2', {
   },
   onTurnEnd(st, u, ev) {
     if (u.side !== 'ally') return;
-    chestCheck(st, u, ev);
     const near = (id: string) => { const n = st.units.find((x) => x.id === id && x.side === 'neutral' && x.alive); return n && manhattan(u.x, u.y, n.x, n.y) === 1 ? n : null; };
     const b = near('brann');
     if (b) {

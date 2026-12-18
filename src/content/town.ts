@@ -34,7 +34,7 @@ export type Dir = 'up' | 'down' | 'left' | 'right';
 export interface Npc { id: string; name: string; sprite: string; portrait?: string; x: number; y: number; dir: Dir; action: string; wander?: boolean }
 
 export const stepAtLeast = (c: Campaign, s: string) => STEP_ORDER.indexOf(c.step) >= STEP_ORDER.indexOf(s);
-export const STEP_ORDER = ['market', 'invasion', 'b1', 'town1', 'b2', 'night', 'town2', 'b3', 'end', 'done'];
+export const STEP_ORDER = ['market', 'invasion', 'b1', 'town1', 'b2', 'night', 'town2', 'b3', 'end', 'done', 'c2', 'c2_closing', 'c2_done'];
 
 /** NPCs present for the current step. `action` is handled by TownScene. */
 export function townNpcs(c: Campaign): Npc[] {

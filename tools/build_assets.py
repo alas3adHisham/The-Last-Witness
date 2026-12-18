@@ -521,6 +521,239 @@ def composed_characters():
     towns('kid', 'male_ranger', 'male_face_01', 'male_hair_03', fx=[rule(GREEN, to_hue(10, 0.55, 0.85))], portrait=False)
 
 
+
+# --------------------------------------------------------------------------- 2b. Chapter 2 characters
+# Blade outlines of the starter sword on the two hero stills, in 300x400 thumbnail coordinates; erased before
+# a different weapon family is drawn into the same hand. Hand (grip) points in the same coordinates.
+BLADE = {'lead_f': [(70, 236), (112, 236), (104, 256), (64, 352), (34, 352), (74, 256)],
+         'lead_m': [(48, 218), (98, 222), (86, 244), (40, 352), (12, 352), (58, 238)]}
+GRIP = {'lead_f': (92, 238), 'lead_m': (72, 230)}
+WOOD, WOOD_D, STEEL, STEEL_D, BRASS = (128, 84, 46), (84, 54, 30), (214, 218, 228), (130, 136, 150), (214, 168, 64)
+FAMILIES = ['bow', 'lance', 'dagger', 'spear', 'hammer', 'staff', 'whip', 'axe']
+
+
+def strip_sword(key):
+    im = HIRES_STILL[key].copy()
+    W, H = im.size; k = W / 300
+    mask = Image.new('L', im.size, 0)
+    ImageDraw.Draw(mask).polygon([(x * k, y * k) for x, y in BLADE[key]], fill=255)
+    a = np.array(im).astype(int); mk = np.array(mask) > 0
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    keep = ((r > 1.6 * g) & (r > 90)) | ((r > g) & (g > b) & (r < 150) & (r - b > 30) & (r - b < 90))  # cape red, glove brown
+    a[mk & ~keep] = 0
+    return Image.fromarray(a.astype(np.uint8), 'RGBA')
+
+
+def weapon_layer(size, family, gx, gy, k):
+    """An original weapon silhouette held at (gx, gy) on a canvas of `size`; k = pixels per thumbnail unit."""
+    L = Image.new('RGBA', size, (0, 0, 0, 0)); d = ImageDraw.Draw(L)
+    O = OUTLINE[:3]; w = max(3, int(5 * k))
+
+    def P(x, y): return (gx + x * k, gy + y * k)
+
+    # map sprites shrink the still ~35x, so weapons are drawn bold enough to survive as 1-2 pixel silhouettes
+    def shaft(x0, y0, x1, y1, col=WOOD, width=5):
+        d.line([P(x0, y0), P(x1, y1)], fill=O, width=int((width * 2 + 5) * k))
+        d.line([P(x0, y0), P(x1, y1)], fill=col, width=int(width * 2 * k))
+
+    def poly(pts, col):
+        pts = [(x * 1.25, y * 1.1) if (x, y) != (0, 0) else (x, y) for x, y in pts]
+        d.polygon([P(x, y) for x, y in pts], fill=col, outline=O)
+        d.line([P(x, y) for x, y in pts + pts[:1]], fill=O, width=max(3, int(3 * k)))
+
+    if family == 'bow':      # Reedbow: tall recurve held upright at the side
+        box = [P(-52, -84), P(0, 90)]
+        d.arc(box, 280, 80, fill=O, width=int(16 * k)); d.arc(box, 280, 80, fill=WOOD, width=int(11 * k))
+        d.line([P(-22, -80), P(-22, 86)], fill=(236, 232, 214), width=max(3, int(3 * k)))
+        poly([(-2, -6), (6, -6), (6, 6), (-2, 6)], (160, 40, 40))  # red grip wrap
+    elif family == 'lance':  # Tollkeeper: long lance with a conical vamplate and a toll pennant
+        shaft(22, -150, -14, 110, WOOD, 6)
+        poly([(22, -150), (30, -176), (16, -150)], STEEL)
+        poly([(-6, 4), (14, -30), (24, -22), (2, 10)], STEEL_D)
+        poly([(19, -136), (46, -128), (19, -118)], (40, 110, 180))
+    elif family == 'dagger':  # Lockpick: short slim blade pointing down, brass ring pommel
+        poly([(-5, 8), (5, 8), (-14, 58), (-20, 54)], STEEL)
+        shaft(-10, 6, 10, 6, BRASS, 4)
+        d.ellipse([P(0, -16), P(14, -2)], outline=BRASS, width=int(5 * k))
+    elif family == 'spear':  # Sounding Rod: plain pole with depth notches and a leaf head
+        shaft(4, -150, -8, 110, WOOD, 5)
+        poly([(4, -150), (12, -168), (6, -190), (-2, -168)], STEEL)
+        for t in range(1, 6):
+            y = -120 + t * 34; x = 4 - (12 * (y + 150) / 260)
+            d.line([P(x - 7, y), P(x + 7, y)], fill=(240, 230, 200), width=max(3, int(3 * k)))
+    elif family == 'hammer':  # Millstone: short haft ending in a grinding-stone head
+        shaft(0, -10, -26, 74, WOOD, 6)
+        d.ellipse([P(-62, 50), P(-2, 110)], fill=(150, 146, 138), outline=O, width=int(5 * k))
+        d.ellipse([P(-38, 74), P(-26, 86)], fill=(60, 56, 54))
+        d.arc([P(-56, 56), P(-8, 104)], 200, 290, fill=(196, 192, 182), width=int(4 * k))
+    elif family == 'staff':  # Ash Oar: an oar used as a staff, blade down
+        shaft(6, -120, -14, 70, (176, 150, 112), 5)
+        poly([(-10, 62), (-2, 64), (-8, 118), (-24, 116), (-22, 70)], (196, 170, 128))
+    elif family == 'whip':  # Bell Rope: hanging coils of rope with a small brass bell
+        pts = [P(0, 0), P(-14, 18), P(-4, 36), P(-20, 54), P(-8, 70), P(-22, 86)]
+        d.line(pts, fill=O, width=int(14 * k), joint='curve'); d.line(pts, fill=(206, 170, 100), width=int(9 * k), joint='curve')
+        d.ellipse([P(-36, 80), P(-10, 106)], fill=BRASS, outline=O, width=int(4 * k))
+        shaft(-4, -4, 6, 6, (110, 70, 40), 6)
+    elif family == 'axe':   # Breaker: long haft with a heavy bearded head
+        shaft(4, -16, -22, 96, WOOD, 6)
+        poly([(-16, 64), (-48, 52), (-56, 76), (-44, 98), (-20, 84)], STEEL)
+        d.line([P(-62, 62), P(-64, 100)], fill=(250, 250, 255), width=max(3, int(3 * k)))
+    return L
+
+
+HIRES_STILL = {}
+
+
+def lead_variants():
+    for key in ('lead_f', 'lead_m'):
+        HIRES_STILL[key] = HIRES[key].convert('RGBA')
+        base = strip_sword(key)
+        W, H = base.size; k = W / 300
+        gx, gy = GRIP[key][0] * k, GRIP[key][1] * k
+        for fam in FAMILIES:
+            big = Image.new('RGBA', (W + int(120 * k), H + int(60 * k)), (0, 0, 0, 0))
+            ox, oy = int(60 * k), int(40 * k)
+            back = False
+            wl = weapon_layer(big.size, fam, gx + ox, gy + oy, k)
+            if back: big.alpha_composite(wl)
+            big.alpha_composite(base, (ox, oy))
+            if not back: big.alpha_composite(wl)
+            big = bbox_crop(big)
+            vkey = f'{key}_{fam}'
+            HIRES[vkey] = big
+            SPRITES[vkey] = dict(SPRITES[key])
+            SPRITE_H[vkey] = 44 if fam in ('lance', 'spear') else 42
+            save_closeup(vkey, pixelize(big, 124 if fam not in ('lance', 'spear') else 132, colors=44))
+
+
+def hound(coat=(120, 92, 70), dark=(70, 50, 40), collar=(170, 30, 40)):
+    """Side-view war hound facing right (original drawing)."""
+    img = Image.new('RGBA', (220, 150), (0, 0, 0, 0)); d = ImageDraw.Draw(img); O = OUTLINE[:3]
+    for lx in (52, 70, 140, 158):  # legs
+        d.polygon([(lx, 92), (lx + 12, 92), (lx + 10, 140), (lx - 2, 140)], fill=dark, outline=O)
+    d.polygon([(30, 70), (60, 52), (150, 54), (176, 40), (192, 26), (204, 40), (214, 52), (204, 62), (184, 66), (170, 84), (168, 104), (40, 104), (20, 90)], fill=coat, outline=O)
+    d.polygon([(186, 24), (192, 4), (200, 26)], fill=dark, outline=O)                 # ear
+    d.polygon([(30, 72), (6, 52), (2, 58), (24, 82)], fill=coat, outline=O)            # tail
+    d.line((176, 44, 178, 72), fill=collar, width=7)                                   # collar
+    d.ellipse((194, 34, 200, 40), fill=(250, 220, 80))                                 # eye
+    d.polygon([(206, 56), (216, 52), (214, 58)], fill=(240, 240, 240))                 # fang
+    d.line((70, 66, 140, 64), fill=tuple(min(255, c + 30) for c in coat), width=4)    # highlight
+    return img
+
+
+def torch_overlay(x, y):
+    def f(d):
+        d.line((x, y, x - 10, y + 70), fill=(100, 64, 34), width=7)
+        d.polygon([(x - 10, y + 4), (x, y - 34), (x + 4, y - 14), (x + 12, y - 28), (x + 12, y + 4)], fill=(255, 140, 40), outline=OUTLINE[:3])
+        d.polygon([(x - 2, y), (x + 3, y - 18), (x + 7, y)], fill=(255, 230, 120))
+    return f
+
+
+def hook_overlay(x, y0, y1):
+    def f(d):
+        d.line((x, y0, x, y1), fill=(90, 70, 50), width=8)
+        d.arc((x - 30, y0 - 30, x + 6, y0 + 6), 180, 360, fill=(170, 176, 186), width=8)
+        d.line((x - 30, y0 - 12, x - 28, y0 + 6), fill=(170, 176, 186), width=7)
+    return f
+
+
+def axe_overlay(x, y0, y1):
+    def f(d):
+        d.line((x, y0, x, y1), fill=(110, 72, 40), width=6)
+        d.polygon([(x, y0 + 4), (x + 30, y0 - 10), (x + 34, y0 + 22), (x, y0 + 28)], fill=(190, 196, 206), outline=OUTLINE[:3])
+    return f
+
+
+def kerchief(color):
+    def f(d):
+        d.polygon([(84, 40), (128, 16), (172, 40), (176, 58), (80, 58)], fill=color, outline=OUTLINE[:3])
+    return f
+
+
+def band(color):
+    def f(d):
+        d.rectangle((70, 150, 92, 164), fill=(240, 240, 240), outline=OUTLINE[:3])
+        d.line((81, 151, 81, 163), fill=color, width=4); d.line((72, 157, 90, 157), fill=color, width=4)
+    return f
+
+
+def wide_hat(color):
+    def f(d):
+        d.ellipse((60, 38, 196, 62), fill=color, outline=OUTLINE[:3], width=3)
+        d.polygon([(100, 48), (128, -4), (156, 48)], fill=color, outline=OUTLINE[:3])
+    return f
+
+
+def ch2_characters():
+    def keep(key, fig, closeup=True, h=None):
+        HIRES[key] = fig
+        SPRITES.setdefault(key, dict(weapon='none'))
+        if h: SPRITE_H[key] = h
+        if closeup: save_closeup(key, pixelize(fig, 120, colors=44))
+        return fig
+
+    def imperial(outfit, face, hairn, main=355, fx=None):
+        return compose(outfit, face=face, hair=hairn, outfit_fx=fx or [rule(CAPE, to_hue(main, 0.85, 0.75)), rule(GREEN, to_hue(main, 0.6, 0.5)), rule(BLUE, to_hue(0, 0.1, 0.35))])
+
+    # Imperial river garrison: crimson team colour, a different silhouette for every type.
+    pike = imperial('male_warrior', 'male_face_02', 'male_hair_01')
+    paint(pike, cone_helmet((150, 150, 160), plume=(190, 30, 40)))
+    paint(pike, hook_overlay(214, 40, 310))
+    keep('c2_pike', pike)
+    keep('c2_hound', hound(), h=30); SIDE_VIEW.add('c2_hound')
+    arch = imperial('female_ranger', 'female_face_04', 'female_hair_02')
+    paint(arch, hood((120, 70, 40)))
+    paint(arch, bow_overlay(206, 110, 270))
+    keep('c2_archer', arch)
+    guard = imperial('male_warrior', 'male_face_04', 'male_hair_02', fx=[rule(CAPE, to_hue(355, 0.85, 0.7)), rule((0, 360, 0.0), desat(0.15, 0.7))])
+    paint(guard, helmet((140, 146, 160), crest=None, visor=True))
+    paint(guard, shield_overlay(66, 190, 52, (150, 156, 170), rim=(90, 96, 110), emblem=(190, 30, 40)))
+    paint(guard, axe_overlay(214, 120, 300))
+    keep('c2_guard', guard)
+    medic = imperial('female_monk', 'female_face_01', 'female_hair_05', fx=[rule((0, 360, 0.0), desat(0.06, 1.5))])
+    paint(medic, band((200, 30, 40)))
+    paint(medic, staff_overlay(206, 120, 300, (240, 240, 240)))
+    keep('c2_medic', medic); save_portrait('c2_medic', medic, HEADBOX)
+    sapper = imperial('male_ranger', 'male_face_06', 'male_hair_04', main=20)
+    paint(sapper, cap((90, 60, 40)))
+    paint(sapper, torch_overlay(206, 170))
+    keep('c2_sapper', sapper)
+    witch = imperial('female_mage', 'female_face_06', 'female_hair_06', fx=[rule(BLUE, to_hue(330, 0.55, 0.35)), rule(CAPE, to_hue(20, 0.9, 0.9))])
+    paint(witch, wide_hat((50, 20, 40)))
+    paint(witch, staff_overlay(206, 110, 300, (255, 120, 40)))
+    keep('c2_witch', witch)
+    capt = imperial('male_warrior', 'male_face_05', 'male_hair_03', fx=[rule(CAPE, to_hue(355, 0.9, 0.8)), rule(GOLD, to_hue(46, 0.8, 1.0))])
+    capt_p = capt.copy()
+    paint(capt, helmet((200, 170, 80), crest=(200, 30, 40), visor=False))
+    paint(capt, spear_overlay(214, 30, 310, head=(230, 200, 100)))
+    keep('c2_captain', capt); save_portrait('captain', capt_p, HEADBOX)
+    olt = compose('male_warrior', face='male_face_01', hair='male_hair_06',
+                  outfit_fx=[rule(CAPE, to_hue(200, 0.5, 0.45)), rule((0, 360, 0.0), desat(0.2, 0.6)), rule(GOLD, to_hue(40, 0.6, 0.85))],
+                  hair_fx=[(0, 360, 0.0, lambda h, s, v: (h, s * 0.1, np.minimum(1, v * 1.2 + 0.25)))])
+    olt_p = olt.copy()
+    paint(olt, shield_overlay(66, 196, 46, (60, 90, 110), rim=(180, 160, 90), emblem=(120, 200, 230)))
+    paint(olt, hook_overlay(218, 30, 312))
+    big = Image.new('RGBA', (272, 330), (0, 0, 0, 0)); big.alpha_composite(olt, (8, 10))
+    keep('c2_warden', big, h=46); save_portrait('olt', olt_p, HEADBOX)
+
+    # Highwater people
+    def person(key, outfit, face, hairn, fx=None, hfx=None, fn=(), h=None, closeup=False):
+        im = compose(outfit, face=face, hair=hairn, outfit_fx=fx, hair_fx=hfx)
+        for f in fn: paint(im, f)
+        keep(key, im, closeup=closeup, h=h)
+        save_portrait(key, im, HEADBOX)
+        return im
+    grey = [(0, 360, 0.0, lambda h, s, v: (h, s * 0.1, np.minimum(1, v * 1.3 + 0.2)))]
+    person('mara', 'female_ranger', 'female_face_03', 'female_hair_03', fx=[rule(GREEN, to_hue(190, 0.55, 0.7)), rule(CAPE, to_hue(40, 0.4, 0.7))], fn=[dagger_overlay(190, 220)], closeup=True)
+    person('edda', 'female_monk', 'female_face_05', 'female_hair_01', fx=[rule((0, 360, 0.0), to_hue(212, 0.3, 0.85))], fn=[band((200, 30, 40)), staff_overlay(206, 120, 300, (230, 230, 240))], closeup=True)
+    person('pip', 'male_ranger', 'male_face_01', 'male_hair_05', fx=[rule(GREEN, to_hue(28, 0.5, 0.8))], fn=[cap((40, 90, 140))], h=32)
+    person('smith', 'male_warrior', 'male_face_04', 'male_hair_02', fx=[rule(CAPE, to_hue(25, 0.4, 0.45))], fn=[apron])
+    person('bellkeeper', 'male_mage', 'male_face_06', 'male_hair_06', fx=[rule(BLUE, to_hue(30, 0.4, 0.45)), rule(GOLD, to_hue(40, 0.6, 0.9))], hfx=grey)
+    person('hwbaker', 'female_monk', 'female_face_02', 'female_hair_04', fx=[rule((0, 360, 0.0), to_hue(20, 0.3, 0.9))], fn=[apron, kerchief((60, 120, 170))])
+    person('clerk', 'male_mage', 'male_face_05', 'male_hair_01', fx=[rule(BLUE, desat(0.1, 0.8)), rule(GOLD, to_hue(0, 0.0, 0.7))], fn=[cap((60, 60, 70))])
+    child = compose('male_ranger', face='male_face_01', hair='male_hair_03', outfit_fx=[rule(GREEN, to_hue(10, 0.55, 0.85))])
+    save_portrait('child', child, HEADBOX)
+
 # --------------------------------------------------------------------------- 3. procedural map sprites (32x32, 4 dirs x 4 frames)
 def hexc(h):
     h = h.lstrip('#'); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
@@ -1310,6 +1543,90 @@ def shingles(base, dark, light, seed):
     return im
 
 
+
+def tile_hub():
+    """Highwater (flooded town) tiles: planks, wet roofs, rooftop walkways, steeple, boats, bell, boards, rails."""
+    t = {}
+    O = hexc('#140c1c')
+
+    def planks(base='#8a6038', seam='#4a301a', light='#b08050', seed=1):
+        im = Image.new('RGBA', (T, T), hexc(base)); d = ImageDraw.Draw(im); r = random.Random(seed)
+        for y in range(0, T, 8):
+            d.line((0, y, T, y), fill=hexc(seam)); d.line((0, y + 1, T, y + 1), fill=hexc(light))
+            off = r.randrange(4, 28); d.line((off, y, off, y + 7), fill=hexc(seam))
+            for _ in range(3): d.point((r.randrange(T), y + r.randrange(2, 7)), fill=hexc(seam))
+        return im
+    t['planks'] = planks()
+    t['platform'] = planks('#7a7468', '#3a3630', '#a8a294', 3)
+    im = t['platform'].copy(); d = ImageDraw.Draw(im); d.rectangle((0, 0, T, 3), fill=hexc('#e8c040')); t['platform'] = im
+
+    def roof(base, dark, light, wet):
+        im = shingles(base, dark, light, 9)
+        if wet:
+            d = ImageDraw.Draw(im)
+            d.rectangle((0, 24, T, T), fill=hexc('#2a5a8a')); d.line((0, 24, T, 24), fill=hexc('#9ad0ff'))
+            for x in (4, 14, 25): d.line((x, 27, x + 4, 27), fill=hexc('#7ab4e8'))
+        return im
+    t['roofwet'] = roof('#8a4a3a', '#4a2018', '#b06a50', True)
+    im = roof('#6e7080', '#34343e', '#9a9cac', False); d = ImageDraw.Draw(im)
+    d.rectangle((6, 0, 25, T), fill=hexc('#8a6038')); d.line((6, 0, 6, T), fill=O); d.line((25, 0, 25, T), fill=O)
+    for y in range(2, T, 6): d.line((7, y, 24, y), fill=hexc('#4a301a'))
+    t['roofwalk'] = im
+    im = Image.new('RGBA', (T, T), (0, 0, 0, 0)); im.alpha_composite(tile_water(0)); d = ImageDraw.Draw(im)
+    d.rectangle((7, 0, 9, T), fill=hexc('#7a5030')); d.rectangle((22, 0, 24, T), fill=hexc('#7a5030'))
+    for y in range(3, T, 7): d.rectangle((7, y, 24, y + 2), fill=hexc('#9a6a40'), outline=O)
+    t['ladder'] = im
+    im = tile_water(0).copy(); d = ImageDraw.Draw(im)
+    d.polygon([(16, 0), (28, 18), (28, 31), (4, 31), (4, 18)], fill=hexc('#7a7a86'), outline=O)
+    d.polygon([(16, 0), (28, 18), (4, 18)], fill=hexc('#4a4a5a'), outline=O)
+    d.rectangle((12, 20, 20, 30), fill=hexc('#2a2030'), outline=O); d.line((16, 0, 16, -4), fill=hexc('#e8c040'))
+    d.line((14, 4, 18, 4), fill=hexc('#e8c040'), width=2); d.line((16, 1, 16, 8), fill=hexc('#e8c040'), width=2)
+    t['steeple'] = im
+    im = tile_water(0).copy(); d = ImageDraw.Draw(im)
+    d.polygon([(2, 14), (30, 14), (26, 26), (6, 26)], fill=hexc('#a06a3a'), outline=O)
+    d.line((4, 17, 28, 17), fill=hexc('#d09a5a')); d.rectangle((14, 2, 16, 14), fill=hexc('#6a4020'))
+    d.polygon([(17, 3), (28, 8), (17, 12)], fill=hexc('#f4f0e6'), outline=O)
+    d.line((8, 20, 24, 20), fill=hexc('#c02030'), width=2)  # sanctuary red stripe
+    t['boat'] = im
+    im = t['planks'].copy(); d = ImageDraw.Draw(im)
+    d.rectangle((4, 2, 27, 5), fill=hexc('#4a301a'), outline=O); d.line((7, 5, 7, 30), fill=hexc('#4a301a'), width=2); d.line((24, 5, 24, 30), fill=hexc('#4a301a'), width=2)
+    d.polygon([(16, 6), (9, 22), (23, 22)], fill=hexc('#d9a441'), outline=O); d.ellipse((10, 6, 22, 16), fill=hexc('#d9a441'), outline=O)
+    d.line((11, 12, 14, 18), fill=hexc('#f8dc90')); d.ellipse((14, 21, 18, 25), fill=hexc('#4a301a'))
+    t['bell'] = im
+    im = t['planks'].copy(); d = ImageDraw.Draw(im)
+    d.rectangle((5, 18, 7, 31), fill=hexc('#4a301a')); d.rectangle((24, 18, 26, 31), fill=hexc('#4a301a'))
+    d.rectangle((2, 3, 29, 20), fill=hexc('#b48650'), outline=O)
+    for y, w in ((7, 20), (11, 14), (15, 18)): d.line((6, y, 6 + w, y), fill=hexc('#2a1a10'))
+    d.rectangle((20, 5, 26, 10), fill=hexc('#f4f0e6'), outline=O)
+    t['board'] = im
+    im = t['planks'].copy(); d = ImageDraw.Draw(im)
+    d.rectangle((5, 20, 7, 31), fill=hexc('#4a301a')); d.rectangle((24, 20, 26, 31), fill=hexc('#4a301a'))
+    d.rectangle((1, 2, 30, 22), fill=hexc('#24302a'), outline=hexc('#7a5030'))
+    for y in (6, 10, 14, 18): d.line((4, y, 4 + (y * 7) % 20 + 6, y), fill=hexc('#d8dcd0'))
+    d.line((3, 8, 27, 16), fill=hexc('#8a9a90'))  # a wipe through the names
+    t['chalk'] = im
+    im = Image.new('RGBA', (T, T), hexc('#5a4a3a')); d = ImageDraw.Draw(im)
+    for x in (9, 22): d.rectangle((x, 0, x + 2, T), fill=hexc('#a8acb8')); d.line((x, 0, x, T), fill=hexc('#e0e4ec'))
+    for y in range(2, T, 8): d.rectangle((5, y, 26, y + 3), fill=hexc('#6a4a2a'), outline=O)
+    for x in (9, 22): d.rectangle((x, 0, x + 2, T), fill=hexc('#a8acb8'))
+    t['rails'] = im
+    im = tile_water(1).copy(); d = ImageDraw.Draw(im)
+    d.rectangle((1, 8, 30, 24), fill=hexc('#7a5030'), outline=O)
+    for x in range(4, 30, 6): d.line((x, 9, x, 23), fill=hexc('#4a301a'))
+    d.line((0, 4, 31, 4), fill=hexc('#c8b890')); d.rectangle((14, 2, 17, 8), fill=hexc('#4a301a'))
+    t['ferry'] = im
+    im = t['roofwalk'].copy(); d = ImageDraw.Draw(im)
+    d.rectangle((6, 14, 26, 22), fill=hexc('#3a3a44'), outline=O); d.polygon([(2, 14), (10, 10), (24, 10), (30, 14)], fill=hexc('#5a5a66'), outline=O)
+    d.rectangle((12, 22, 20, 28), fill=hexc('#3a3a44'), outline=O)
+    d.ellipse((22, 2, 30, 10), fill=hexc('#ff8a2a')); d.ellipse((24, 4, 28, 8), fill=hexc('#ffe08a'))
+    t['forge'] = im
+    im = Image.new('RGBA', (T, T), hexc('#5a4630')); r = random.Random(11); d = ImageDraw.Draw(im)
+    for _ in range(40): x, y = r.randrange(T), r.randrange(T); d.point((x, y), fill=hexc(r.choice(['#4a3824', '#6a5438', '#3e2e1e'])))
+    for _ in range(3): x, y = r.randrange(4, 26), r.randrange(4, 26); d.ellipse((x, y, x + 6, y + 3), fill=hexc('#3a5a70')); d.line((x + 1, y + 1, x + 3, y + 1), fill=hexc('#8ab4d0'))
+    t['mud'] = im
+    return t
+
+
 def build_tiles():
     tiles = {
         'grass': tile_grass(0), 'grass2': tile_grass(5, True), 'road': tile_road(), 'cobble': tile_cobble(), 'floor': tile_floor(),
@@ -1323,6 +1640,7 @@ def build_tiles():
     tiles['house'] = shingles('#a8483a', '#5a2018', '#d0705a', 3)
     tiles['roofgrey'] = shingles('#6e7080', '#34343e', '#9a9cac', 4)
     tiles.update(tile_variants())
+    tiles.update(tile_hub())
     for side in 'nsew': tiles['fringe_' + side] = fringe(side)
     tiles.update(props())
     names = list(tiles.keys())
@@ -1571,6 +1889,8 @@ if __name__ == '__main__':
         sys.exit('Source art not found. Extract the supplied ZIPs into source-material/ first (see README).')
     heroes_from_stills()
     composed_characters()
+    ch2_characters()
+    lead_variants()
     map_sprites()
     build_tiles()
     build_backgrounds()

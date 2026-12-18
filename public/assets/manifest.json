@@ -67,6 +67,114 @@
   "lucifer": {
    "w": 161,
    "h": 136
+  },
+  "c2_pike": {
+   "w": 128,
+   "h": 136
+  },
+  "c2_hound": {
+   "w": 214,
+   "h": 136
+  },
+  "c2_archer": {
+   "w": 128,
+   "h": 136
+  },
+  "c2_guard": {
+   "w": 128,
+   "h": 136
+  },
+  "c2_medic": {
+   "w": 128,
+   "h": 136
+  },
+  "c2_sapper": {
+   "w": 128,
+   "h": 136
+  },
+  "c2_witch": {
+   "w": 128,
+   "h": 136
+  },
+  "c2_captain": {
+   "w": 128,
+   "h": 136
+  },
+  "c2_warden": {
+   "w": 128,
+   "h": 136
+  },
+  "mara": {
+   "w": 128,
+   "h": 136
+  },
+  "edda": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_bow": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_lance": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_dagger": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_spear": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_hammer": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_staff": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_whip": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_f_axe": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_bow": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_lance": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_dagger": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_spear": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_hammer": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_staff": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_whip": {
+   "w": 128,
+   "h": 136
+  },
+  "lead_m_axe": {
+   "w": 128,
+   "h": 136
   }
  },
  "portraits": [
@@ -91,7 +199,18 @@
   "priest",
   "merchant",
   "villager",
-  "ferryman"
+  "ferryman",
+  "c2_medic",
+  "captain",
+  "olt",
+  "mara",
+  "edda",
+  "pip",
+  "smith",
+  "bellkeeper",
+  "hwbaker",
+  "clerk",
+  "child"
  ],
  "sprites": [
   "lead_m",
@@ -119,7 +238,39 @@
   "kid",
   "villager",
   "villager2",
-  "guard"
+  "guard",
+  "c2_pike",
+  "c2_hound",
+  "c2_archer",
+  "c2_guard",
+  "c2_medic",
+  "c2_sapper",
+  "c2_witch",
+  "c2_captain",
+  "c2_warden",
+  "mara",
+  "edda",
+  "pip",
+  "smith",
+  "bellkeeper",
+  "hwbaker",
+  "clerk",
+  "lead_f_bow",
+  "lead_f_lance",
+  "lead_f_dagger",
+  "lead_f_spear",
+  "lead_f_hammer",
+  "lead_f_staff",
+  "lead_f_whip",
+  "lead_f_axe",
+  "lead_m_bow",
+  "lead_m_lance",
+  "lead_m_dagger",
+  "lead_m_spear",
+  "lead_m_hammer",
+  "lead_m_staff",
+  "lead_m_whip",
+  "lead_m_axe"
  ],
  "tiles": [
   "grass",
@@ -176,6 +327,20 @@
   "road_v1",
   "floor_v1",
   "floor_v2",
+  "planks",
+  "platform",
+  "roofwet",
+  "roofwalk",
+  "ladder",
+  "steeple",
+  "boat",
+  "bell",
+  "board",
+  "chalk",
+  "rails",
+  "ferry",
+  "forge",
+  "mud",
   "fringe_n",
   "fringe_s",
   "fringe_e",

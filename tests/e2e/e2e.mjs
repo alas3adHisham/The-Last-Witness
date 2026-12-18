@@ -237,7 +237,7 @@ const stored = await page.evaluate(async () => {
   const f = await window.__session.store.load(slot);
   return f && { slot, step: f.campaign.step, schema: f.schema, backend: window.__session.store.kind };
 });
-ok('save is in IndexedDB (last played slot) with schema 1', !!stored && stored.backend === 'indexeddb' && stored.step === 'done' && stored.schema === 1, JSON.stringify(stored));
+ok('save is in IndexedDB (last played slot) with schema 2', !!stored && stored.backend === 'indexeddb' && stored.step === 'done' && stored.schema === 2, JSON.stringify(stored));
 const cmStorage = await page.evaluate(async () => { const keys = await caches.keys(); return { keys, ls: Object.keys(localStorage) }; });
 ok('only this game\'s cache and storage names are used', cmStorage.keys.every((k) => k.startsWith('the-last-witness-')) && cmStorage.ls.every((k) => k.startsWith('the-last-witness')), JSON.stringify(cmStorage));
 

@@ -1,0 +1,83 @@
+{
+ "pike": {
+  "HP": 13,
+  "ATK": 10,
+  "DEF": 5,
+  "AGI": 6,
+  "MOV": 4,
+  "minRange": 1,
+  "maxRange": 2
+ },
+ "hound": {
+  "HP": 10,
+  "ATK": 9,
+  "DEF": 3,
+  "AGI": 11,
+  "MOV": 6,
+  "minRange": 1,
+  "maxRange": 1
+ },
+ "archer": {
+  "HP": 11,
+  "ATK": 10,
+  "DEF": 4,
+  "AGI": 8,
+  "MOV": 5,
+  "minRange": 2,
+  "maxRange": 3
+ },
+ "guard": {
+  "HP": 17,
+  "ATK": 11,
+  "DEF": 7,
+  "AGI": 4,
+  "MOV": 3,
+  "minRange": 1,
+  "maxRange": 1
+ },
+ "medic": {
+  "HP": 11,
+  "ATK": 8,
+  "DEF": 3,
+  "AGI": 7,
+  "MOV": 4,
+  "minRange": 1,
+  "maxRange": 1
+ },
+ "sapper": {
+  "HP": 13,
+  "ATK": 10,
+  "DEF": 4,
+  "AGI": 7,
+  "MOV": 5,
+  "minRange": 1,
+  "maxRange": 1
+ },
+ "witch": {
+  "HP": 12,
+  "ATK": 8,
+  "DEF": 3,
+  "AGI": 8,
+  "MOV": 4,
+  "minRange": 1,
+  "maxRange": 1
+ },
+ "captain": {
+  "HP": 23,
+  "ATK": 12,
+  "DEF": 7,
+  "AGI": 8,
+  "MOV": 4,
+  "minRange": 1,
+  "maxRange": 2
+ },
+ "warden": {
+  "HP": 38,
+  "ATK": 13,
+  "DEF": 8,
+  "AGI": 7,
+  "MOV": 4,
+  "minRange": 1,
+  "maxRange": 2
+ }
+}

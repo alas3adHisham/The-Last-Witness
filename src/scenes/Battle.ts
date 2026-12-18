@@ -9,11 +9,15 @@ import { SCRIPTS } from '../content/story';
 import {
   type BattleState, type BEvent, type Action, beginTurn, current, reachFor, moveCurrent, undoMove, commands, attackTargets,
   spellCenters, spellAffected, borrowedOptions, askLucifer, act, equip, discard, answerOffer, unitById, isFoe, isFriend, previewDamage,
+  normalizeBattle, stayTarget, sitesOf, forecast, pullDestination, type Site, type Pick,
 } from '../sim/battle';
+import { BELLS, canAbandon, abandonSecondBank, luciferWheelHint, DISTRICT, RAFT_DEADLINE, storesSaved } from '../content/ch2';
+import { Banter, showHistory } from '../game/banter';
+import { compareText, slotTag } from '../ui/gear';
 import { runAiTurn } from '../sim/ai';
 import { playerTurn } from '../sim/autoplay';
 import { idx, pathTo, manhattan, threatArea, tilesInRange, terrainAt } from '../sim/movement';
-import { type Unit, attackRange, className, knownSpells, totalAtk, canEquip } from '../sim/units';
+import { type Unit, attackRange, className, knownSpells, totalAtk, canEquip, canWear, defOf, weaponOf, accessoryOf } from '../sim/units';
 import { ITEMS, SPELLS, MAX_ITEMS, type SpellId } from '../sim/data';
 import { COVER, TERRAIN_NAMES } from '../sim/terrain';
 import { commitPermanent } from '../sim/campaign';
@@ -74,11 +78,13 @@ export class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
 
   init(d: { state: BattleState; fresh?: boolean }) {
-    this.st = d.state; this.fresh = !!d.fresh; this.ending = false;
+    this.st = normalizeBattle(d.state); this.fresh = !!d.fresh; this.ending = false;
     this.startedFrom = JSON.stringify(d.state); // what the scene was resumed from (checked by the browser test)
     this.sprites = new Map(); this.chestImgs = new Map(); this.tileImgs = []; this.cmd = null; this.cmdNav = null; this.mode = 'busy';
-    this.sel = null; this.inspect = null; this.resolveTurn = null;
+    this.sel = null; this.inspect = null; this.resolveTurn = null; this.hintPath = null;
   }
+  hintPath: { id: string; path: [number, number][] } | null = null;
+  siteLayer!: Phaser.GameObjects.Container;
 
   get def() { return BATTLES[this.st.defId]; }
   get fast() { return Session.settings.fastBattle; }
@@ -100,6 +106,8 @@ export class BattleScene extends Phaser.Scene {
       this.world.add(fr);
       this.tweens.add({ targets: fr, alpha: 0.25, yoyo: true, repeat: -1, duration: 700 });
     }
+    this.siteLayer = this.add.container(0, 0); this.world.add(this.siteLayer);
+    this.drawSites();
     this.tele = this.add.graphics(); this.world.add(this.tele);
     this.overlay = this.add.graphics(); this.world.add(this.overlay);
     // units live in their own layers: team rings under, figures sorted by y (taller sprites overlap the row above), HP bars on top
@@ -145,13 +153,86 @@ export class BattleScene extends Phaser.Scene {
       flip = !flip;
       this.tileImgs.forEach((img, i) => { const n = this.mapTiles[i]; if (waterAlt[n]) img.setFrame(tileFrame(this, flip ? waterAlt[n] : n)); });
     } });
-    for (const [k, v] of Object.entries(this.st.flags)) {
-      if (!k.startsWith('chest:') || typeof v !== 'string') continue;
-      const [x, y] = v.split(',').map(Number);
-      const c = this.add.image(x * T, y * T, 'tiles', tileFrame(this, 'chest')).setOrigin(0);
-      this.world.add(c);
-      this.chestImgs.set(k.slice(6), c);
+  }
+
+  /** Chests and Chapter 2 interaction tiles (bells, cages, stores, wheels, valves, the register, the goal). */
+  drawSites() {
+    this.siteLayer.removeAll(true);
+    this.chestImgs.clear();
+    const st = this.st;
+    const firstChest = sitesOf(st).find((k) => k.kind === 'chest' && !k.done);
+    for (const k of sitesOf(st)) {
+      const px = k.x * T, py = k.y * T;
+      if (k.kind === 'chest') {
+        const c = this.add.image(px, py, 'tiles', tileFrame(this, k.done ? 'chest_open' : 'chest')).setOrigin(0);
+        this.siteLayer.add(c);
+        this.chestImgs.set(k.flag || k.id, c);
+        if (!k.done && st.flags.tipEquip && k === firstChest) {
+          // the red ribbon of the equipment tip
+          const g = this.add.graphics();
+          g.fillStyle(0xd0202a, 1).fillTriangle(px + 22, py + 2, px + 30, py + 2, px + 26, py + 12).fillRect(px + 25, py + 1, 2, 16);
+          g.fillStyle(0xd0202a, 1).fillTriangle(px + 27, py + 3, px + 31, py + 8, px + 27, py + 9);
+          this.siteLayer.add(g);
+          this.tweens.add({ targets: g, alpha: 0.5, yoyo: true, repeat: -1, duration: 650 });
+        }
+        continue;
+      }
+      this.siteLayer.add(this.siteIcon(k));
     }
+  }
+
+  siteIcon(k: Site): Phaser.GameObjects.Container {
+    const st = this.st;
+    const px = k.x * T, py = k.y * T, c = this.add.container(px, py);
+    const key = `site_${k.kind}${k.done ? '_done' : ''}`;
+    if (this.textures.exists(key)) c.add(this.add.image(0, 0, key).setOrigin(0));
+    else {
+      const g = this.add.graphics();
+      const ring = (col: number) => g.lineStyle(2, col, 1).strokeRoundedRect(2, 2, T - 4, T - 4, 5);
+      switch (k.kind) {
+        case 'goal':
+          g.fillStyle(0x6b4a2a, 1).fillRect(15, 6, 3, 22); g.fillStyle(0xf2c84b, 1).fillRect(17, 6, 11, 8); ring(0xf2c84b); break;
+        case 'bell':
+          g.fillStyle(0x3a2a1a, 1).fillRect(6, 4, 20, 3);
+          g.fillStyle(k.done ? 0x8a7a5a : 0xd9a441, 1).fillTriangle(16, 7, 7, 24, 25, 24).fillCircle(16, 12, 6).fillRect(7, 22, 18, 3);
+          g.fillStyle(0x3a2a1a, 1).fillCircle(16, 27, 2); break;
+        case 'cage':
+          g.fillStyle(0x2c4a6a, 0.6).fillRect(4, 22, 24, 6);
+          g.lineStyle(2, k.done ? 0x6a6a6a : 0xb8b8c8, 1).strokeRect(6, 6, 20, 18);
+          for (const x of [11, 16, 21]) g.lineBetween(x, 6, x, 24);
+          if (k.done) g.lineStyle(2, 0x57d26a, 1).lineBetween(6, 24, 6, 6); break;
+        case 'store': {
+          const burned = st.flags['burned:' + k.id];
+          g.fillStyle(burned ? 0x2a1a14 : 0x8a5a32, 1).fillRect(5, 10, 22, 16);
+          g.fillStyle(burned ? 0x1a1010 : 0x6a2a1a, 1).fillTriangle(3, 11, 16, 3, 29, 11);
+          if (!burned) { g.fillStyle(0xe8d8a8, 1).fillCircle(11, 19, 3).fillCircle(20, 19, 3); }
+          if (st.flags['alarm:' + k.id]) ring(0xff5a1a); break;
+        }
+        case 'crate':
+          g.fillStyle(0x9a6a3a, 1).fillRect(7, 9, 18, 16); g.lineStyle(2, 0x5a3a1a, 1).strokeRect(7, 9, 18, 16).lineBetween(7, 9, 25, 25).lineBetween(14, 9, 18, 14); break;
+        case 'register':
+          g.fillStyle(0x6a3a1a, 1).fillRect(7, 18, 18, 8); g.fillStyle(0xff8a2a, 0.9).fillTriangle(9, 18, 13, 8, 16, 18).fillTriangle(15, 18, 20, 6, 24, 18);
+          g.fillStyle(0xe8dcc0, 1).fillRect(10, 14, 12, 7); g.lineStyle(1, 0x6a4a2a, 1).strokeRect(10, 14, 12, 7); break;
+        case 'wheel':
+          g.lineStyle(3, k.done ? 0x57d26a : 0x9a7a4a, 1).strokeCircle(16, 16, 11);
+          for (let a = 0; a < 4; a++) { const r = (a * Math.PI) / 4; g.lineBetween(16 - Math.cos(r) * 11, 16 - Math.sin(r) * 11, 16 + Math.cos(r) * 11, 16 + Math.sin(r) * 11); }
+          g.fillStyle(0x3a2a1a, 1).fillCircle(16, 16, 3); break;
+        case 'valve':
+          g.fillStyle(0x4a5a66, 1).fillRect(4, 18, 24, 6);
+          g.lineStyle(3, k.done ? 0x57d26a : 0xc84a3a, 1).strokeCircle(16, 12, 7).lineBetween(16, 12, 16, 20); break;
+        default: ring(0xf2c84b);
+      }
+      c.add(g);
+    }
+    // bell numbers, cage and valve numbers
+    const n = k.kind === 'bell' ? BELLS[Number(k.id.slice(4)) - 1]?.sym : k.kind === 'cage' || k.kind === 'valve' ? k.id.slice(-1) : '';
+    if (n) c.add(txt(this, T - 2, -2, n, { size: 12, color: k.done ? '#9a9a9a' : '#ffe9a0', bold: true, origin: [1, 0], stroke: true }));
+    if (!k.done && k.kind !== 'store') {
+      const fr = this.add.rectangle(T / 2, T / 2, T - 2, T - 2).setStrokeStyle(1, 0xf2c84b, 0.9);
+      c.add(fr);
+      this.tweens.add({ targets: fr, alpha: 0.2, yoyo: true, repeat: -1, duration: 800 });
+    }
+    return c;
   }
 
   depthG?: Phaser.GameObjects.Graphics;
@@ -174,8 +255,17 @@ export class BattleScene extends Phaser.Scene {
 
   override update() { this.unitLayer?.sort('y'); }
 
+  /** The leader's map pose follows the weapon family in hand (both looks have every family). */
+  spriteKey(u: Unit): string {
+    if (u.leader) {
+      const w = weaponOf(u);
+      if (w?.weapon && this.textures.exists(`spr_${u.sprite}_${w.weapon}`)) return `${u.sprite}_${w.weapon}`;
+    }
+    return this.textures.exists('spr_' + u.sprite) ? u.sprite : 'soldier';
+  }
+
   makeSprite(u: Unit) {
-    const key = this.textures.exists('spr_' + u.sprite) ? u.sprite : 'soldier';
+    const key = this.spriteKey(u);
     const col = u.side === 'ally' ? 0x4a8cff : u.side === 'enemy' ? 0xff4a4a : 0xf2c84b;
     const base = this.add.ellipse(u.x * T + T / 2, u.y * T + T - 4, 28, 11, col, 0.45).setStrokeStyle(2, col, 1);
     const dir = u.side === 'enemy' ? 'left' : u.side === 'ally' ? 'right' : 'down';
@@ -224,6 +314,7 @@ export class BattleScene extends Phaser.Scene {
     for (const u of this.st.units) {
       const e = this.sprites.get(u.id);
       if (!u.alive) { if (e) { e.spr.destroy(); e.base.destroy(); e.hp.destroy(); this.sprites.delete(u.id); } continue; }
+      if (e && e.spr.getData('key') !== this.spriteKey(u)) { e.spr.destroy(); e.base.destroy(); e.hp.destroy(); this.sprites.delete(u.id); this.makeSprite(u); continue; }
       if (!e) this.makeSprite(u);
       else {
         this.placeSprite(u);
@@ -237,9 +328,13 @@ export class BattleScene extends Phaser.Scene {
 
   drawTelegraphs() {
     this.tele.clear();
-    for (const g of this.st.telegraphs) for (const [x, y] of g.tiles) {
-      this.tele.fillStyle(0x9a3cff, 0.38).fillRect(x * T, y * T, T, T);
-      this.tele.lineStyle(1, 0xd8a0ff, 0.9).strokeRect(x * T + 1, y * T + 1, T - 2, T - 2);
+    for (const g of this.st.telegraphs) {
+      // purple: sigils • orange: a store about to burn • blue: Olt's flood row
+      const [fill, line] = g.id.startsWith('fire:') ? [0xff6a1a, 0xffc08a] : g.id === 'flood' ? [0x2a7aff, 0xa0d0ff] : [0x9a3cff, 0xd8a0ff];
+      for (const [x, y] of g.tiles) {
+        this.tele.fillStyle(fill, 0.38).fillRect(x * T, y * T, T, T);
+        this.tele.lineStyle(1, line, 0.9).strokeRect(x * T + 1, y * T + 1, T - 2, T - 2);
+      }
     }
   }
 
@@ -291,7 +386,7 @@ export class BattleScene extends Phaser.Scene {
     const u = current(st);
     const W = this.scale.width;
     this.topText.setText(`${this.def.title} • Round ${Math.max(1, st.round)}${u ? `  •  ${u.name}${u.side === 'enemy' ? ' (enemy)' : ''}` : ''}${st.lucifer?.contacted ? `   Control ${st.lucifer.control}` : ''}`);
-    this.objText.setText(this.def.objectiveText);
+    this.objText.setText(this.objectiveLine());
     // initiative strip: current unit first, then the rest of this round
     this.strip.removeAll(true);
     const order = st.order.slice(st.turn).map((id) => unitById(st, id)).filter((x) => x && x.alive);
@@ -308,6 +403,43 @@ export class BattleScene extends Phaser.Scene {
       z.on('pointerup', () => { this.centerOn(ou.x, ou.y); this.showUnitInfo(ou); });
       this.strip.add([g, img, z]);
     });
+  }
+
+  /** One-line live objective with deadlines (the full text is under Menu ▸ Objective). */
+  objectiveLine(): string {
+    const st = this.st, f = st.flags;
+    const done = (kind: string) => sitesOf(st).filter((k) => k.kind === kind && k.done).length;
+    switch (st.defId) {
+      case 'c2_01': return 'Objective: leader to the east marker (14,5), then Stay • Confirm arrival';
+      case 'c2_02': return `Objective: defeat the toll captain${f.boothAlert ? ' • he has left the booth' : ' • he holds the booth until attacked or x ≥ 11'}`;
+      case 'c2_A': return `Objective: open both cages with Stay • ${done('cage')}/2 open`;
+      case 'c2_03': {
+        const n = Number(f.bellStep) || 0;
+        const next = BELLS[n];
+        if (!next) return 'All three bells rung.';
+        const s = sitesOf(st).find((k) => k.id === 'bell' + next.n);
+        return `Objective: ring the bells in order • next ${next.sym} ${next.name}${f.bellHint && s ? ` at (${s.x},${s.y})` : ''} • ${n}/3`;
+      }
+      case 'c2_04': {
+        const alarms = ['storeN', 'storeS'].filter((k) => f['alarm:' + k]).map((k) => `⚠ ${k === 'storeN' ? 'north' : 'south'} store burns at end of round ${Math.max(3, st.round)}`);
+        return `Objective: defeat both sappers • stores standing ${storesSaved(st)}/2${alarms.length ? ' • ' + alarms.join(' • ') : ''}`;
+      }
+      case 'c2_B': return `Objective: defeat the captain • register ${f.register ? 'recovered' : 'still at (7,5)'}`;
+      case 'c2_05': {
+        const turned = ['wheelN', 'wheelS'].filter((k) => f[k]).map((k) => DISTRICT[k]);
+        if (f.raft) {
+          const left = Math.max(0, RAFT_DEADLINE - Math.max(1, st.round) + 1);
+          return `Objective: turn both wheels • raft holds ${left} more round(s) incl. this one${turned.length ? ` • saved: ${turned.join(', ')}` : ''}`;
+        }
+        return `Objective: turn one wheel (Stay) • it saves the district it names${turned.length ? ` • saved: ${turned.join(', ')}` : ''}`;
+      }
+      case 'c2_06': {
+        const v = (f.valve1 ? 1 : 0) + (f.valve2 ? 1 : 0);
+        const flood = f.floodRow !== undefined && v < 2 ? ` • ⚠ flood on row ${f.floodRow} at end of round ${f.floodDue} (${v ? 2 : 4} dmg)` : '';
+        return `Objective: defeat Warden Olt • valves closed ${v}/2${flood}`;
+      }
+    }
+    return this.def.objectiveText;
   }
 
   clearInfo() { this.info.removeAll(true); }
@@ -329,9 +461,11 @@ export class BattleScene extends Phaser.Scene {
     const w = u.equipped >= 0 ? ITEMS[u.items[u.equipped]].name : 'no weapon';
     const lines = [
       `${u.name}  Lv${u.level} ${className(u)}${u.side === 'neutral' ? ' (not hostile)' : ''}`,
-      `HP ${u.hp}/${u.maxHp}  MP ${u.mp}/${u.maxMp}  ATK ${totalAtk(u)}  DEF ${u.def}  AGI ${u.agi}  MOV ${u.mov}`,
-      `${w} • range ${mn === mx ? mn : `${mn}-${mx}`} • on ${TERRAIN_NAMES[terrainAt(this.st.map, u.x, u.y)]}`,
+      `HP ${u.hp}/${u.maxHp}  MP ${u.mp}/${u.maxMp}  ATK ${totalAtk(u)}  DEF ${defOf(u)}  AGI ${u.agi}  MOV ${u.mov}`,
+      `${w}${accessoryOf(u) ? ` + ${accessoryOf(u)!.name}` : ''} • range ${mn === mx ? mn : `${mn}-${mx}`} • on ${TERRAIN_NAMES[terrainAt(this.st.map, u.x, u.y)]}`,
     ];
+    if (u.armored) lines.push('Armored.');
+    if (u.exposed) lines.push('Exposed: DEF -2 until its next turn.');
     if (u.side === 'enemy' && u.ai) lines.push(AI_HINT[u.ai] || '');
     if (u.side === 'ally' && u.joinRound && u.joinRound > this.st.round) lines.push('Joins the turn order next round.');
     this.showInfoLines(lines);
@@ -410,8 +544,16 @@ export class BattleScene extends Phaser.Scene {
     if (this.mode === 'target' && u) {
       const targets = attackTargets(st, u);
       const t = targets.find((o) => o.x === x && o.y === y);
-      if (!t) { if (there) this.showUnitInfo(there); return; }
-      if (this.sel && this.sel.x === x && this.sel.y === y) { this.commit({ type: 'attack', target: t.id }); return; }
+      if (!t) {
+        if (there && isFoe(u, there) && manhattan(u.x, u.y, x, y) < attackRange(u)[0]) {
+          toast(this, `Too close: ${weaponOf(u)?.name || 'this weapon'} needs range ${attackRange(u).join('-')}.`, COL.red);
+          if (u.leader && weaponOf(u)?.weapon === 'bow') Banter.ui(this, 'bow.adjacentRejected', this.st.round);
+          return;
+        }
+        if (there) this.showUnitInfo(there);
+        return;
+      }
+      if (this.sel && this.sel.x === x && this.sel.y === y) { this.confirmAttack(t); return; }
       this.sel = { x, y };
       this.drawTargetOverlay();
       this.attackPreview(u, t);
@@ -470,6 +612,14 @@ export class BattleScene extends Phaser.Scene {
       for (let i = 1; i < pts.length; i++) this.overlay.lineBetween(pts[i - 1][0] * T + T / 2, pts[i - 1][1] * T + T / 2, pts[i][0] * T + T / 2, pts[i][1] * T + T / 2);
       this.overlay.lineStyle(2, 0xf2c84b, 1).strokeRect(this.sel.x * T + 1, this.sel.y * T + 1, T - 2, T - 2);
     }
+    // Lucifer's safest path to a wheel (05), if he agreed to show it
+    if (this.hintPath && this.hintPath.id === u.id && this.hintPath.path.length) {
+      const pts = [[u.x, u.y], ...this.hintPath.path];
+      this.overlay.lineStyle(3, 0xe05a6a, 0.95);
+      for (let i = 1; i < pts.length; i++) this.overlay.lineBetween(pts[i - 1][0] * T + T / 2, pts[i - 1][1] * T + T / 2, pts[i][0] * T + T / 2, pts[i][1] * T + T / 2);
+      const [ex, ey] = pts[pts.length - 1];
+      this.overlay.lineStyle(2, 0xe05a6a, 1).strokeCircle(ex * T + T / 2, ey * T + T / 2, 12);
+    }
     // the active unit
     this.overlay.lineStyle(2, 0xffffff, 0.9).strokeRect(u.x * T, u.y * T, T, T);
   }
@@ -502,15 +652,43 @@ export class BattleScene extends Phaser.Scene {
 
   attackPreview(u: Unit, t: Unit) {
     const terr = terrainAt(this.st.map, t.x, t.y);
-    const dmg = previewDamage(u, t, terr);
+    const fc = forecast(this.st, u, t);
+    const dmg = fc.damage;
     const cov = coverFor(t, terr);
-    this.showInfoLines([
-      `${u.name} → ${t.name} (HP ${t.hp}/${t.maxHp})`,
+    const w = weaponOf(u);
+    const names: Record<string, string> = { charge: 'Charge +2 ATK', flank: 'Flank +3 ATK', armorbreak: 'Armor break: ignores 2 DEF' };
+    const extra: string[] = fc.tags.map((k) => names[k] || k);
+    if (w?.effect === 'pull') extra.push(pullDestination(this.st, u, t) ? 'Pulls it 1 tile closer' : 'Cannot be pulled from here');
+    if (w?.effect === 'exposed') extra.push('Leaves you exposed (DEF -2) until your next turn');
+    if (w?.effect === 'oarheal') extra.push('Heals the most hurt adjacent ally by 2');
+    const lines = [
+      `${u.name} → ${t.name} (HP ${t.hp}/${t.maxHp})${w ? ` with ${w.name}` : ''}`,
       `about ${dmg} damage (±1) • ${t.name} on ${TERRAIN_NAMES[terr]}, cover ${Math.round(cov * 100)}%`,
       `95% to hit • 6% critical • ${dmg >= t.hp ? 'likely defeats it' : `${Math.max(0, t.hp - dmg)} HP would remain`}`,
-      'Tap the target again (or Confirm) to attack.',
-    ]);
-    this.showConfirm(() => this.commit({ type: 'attack', target: t.id }));
+    ];
+    if (extra.length) lines.push(extra.join(' • '));
+    if (this.registerRisk(t, dmg)) lines.push('⚠ The register is still in the brazier at (7,5). Defeating the captain now loses it.');
+    lines.push('Tap the target again (or Confirm) to attack.');
+    this.showInfoLines(lines);
+    this.showConfirm(() => this.confirmAttack(t));
+  }
+
+  /** Contract B: a probably lethal command against the captain while the register is still missing. */
+  registerRisk(t: Unit, dmg: number) {
+    return this.st.defId === 'c2_B' && t.id === 'captain' && !this.st.flags.register && sitesOf(this.st).some((k) => k.kind === 'register' && !k.done) && dmg + 1 >= t.hp;
+  }
+
+  async confirmAttack(t: Unit) {
+    const u = current(this.st)!;
+    if (this.registerRisk(t, forecast(this.st, u, t).damage)) {
+      this.mode = 'busy';
+      this.clearCmd();
+      Banter.block(true);
+      const k = await choose(this, ['Back', 'Strike anyway (lose the register)'], { s: 'Reminder', t: 'The employment register is still at (7,5). If the captain falls now, it burns and Edda will not trust you. You win the battle either way.' });
+      Banter.block(false);
+      if (k !== 1) { this.mode = 'target'; this.drawTargetOverlay(); this.attackPreview(u, t); return; }
+    }
+    await this.commit({ type: 'attack', target: t.id });
   }
 
   // ------------------------------------------------------------------ command flow
@@ -580,15 +758,18 @@ export class BattleScene extends Phaser.Scene {
     const cm = commands(st, u);
     this.cmd = this.add.container(0, 0).setDepth(420);
     const bw = 250, bh = 84, x = W - bw - 14;
-    const deny = (why?: string) => toast(this, why || 'Not now.', COL.red);
+    const deny = (why?: string) => {
+      toast(this, why || 'Not now.', COL.red);
+      if (why?.startsWith('Too close') && u.leader && weaponOf(u)?.weapon === 'bow') Banter.ui(this, 'bow.adjacentRejected', st.round);
+    };
     const rows: [string, string, keyof typeof cm, () => void][] = [
       ['Attack', 'icon_attack', 'attack', () => this.enterTarget()],
       ['Magic', 'icon_magic', 'magic', () => this.magicMenu()],
       ['Item', 'icon_item', 'item', () => this.itemMenu()],
-      ['Stay', 'icon_stay', 'stay', () => this.commit({ type: 'stay' })],
+      [cm.stay.label ? `Stay • ${cm.stay.label}` : 'Stay', 'icon_stay', 'stay', () => this.stayFlow()],
     ];
     const btns: Btn[] = rows.map(([label, icon, k, fn], i) => {
-      const b = button(this, x, H - 5 * (bh + 6) - 4 + i * (bh + 6), bw, bh, label, fn, { icon, onDisabled: deny });
+      const b = button(this, x, H - 5 * (bh + 6) - 4 + i * (bh + 6), bw, bh, label, fn, { icon, onDisabled: deny, size: label.length > 18 ? 17 : undefined });
       if (!cm[k].enabled) b.setEnabled(false, cm[k].reason);
       return b;
     });
@@ -618,11 +799,64 @@ export class BattleScene extends Phaser.Scene {
     Audio.play('back');
     if (this.mode === 'target' || this.mode === 'spell' || this.mode === 'borrowed') { this.enterCommand(); return; }
     if (this.mode === 'command') {
-      if (st.pending?.moved) { undoMove(st); this.syncAll(); this.save(); }
+      // full undo: position and the weapon held when the activation began
+      if (undoMove(st)) { this.syncAll(); this.save(); }
       this.enterMove();
       return;
     }
     if (this.mode === 'move') { this.sel = null; this.inspect = null; this.drawMoveOverlay(); }
+  }
+
+  /** Stay: plain wait, or the interaction on this tile (chest pickup choice, wheel confirmation). */
+  async stayFlow() {
+    const st = this.st, u = current(st)!;
+    const tgt = stayTarget(st, u);
+    if (!tgt) return this.commit({ type: 'stay' });
+    if (tgt.site.kind === 'chest') return this.pickupFlow(u, tgt.site);
+    if (tgt.site.kind === 'wheel') return this.wheelFlow(u, tgt.site);
+    return this.commit({ type: 'stay' });
+  }
+
+  async pickupFlow(u: Unit, site: Site) {
+    this.mode = 'busy';
+    this.clearCmd();
+    const item = site.item!;
+    const it = ITEMS[item];
+    const full = u.items.length >= MAX_ITEMS;
+    const usable = canEquip(u, item) || canWear(u, item);
+    const opts: { label: string; pick: Pick; enabled?: boolean; reason?: string }[] = [];
+    if (!full) {
+      if (usable) opts.push({ label: it.kind === 'accessory' ? `Take and wear ${it.name}` : `Take and equip ${it.name}`, pick: { mode: 'equip' } });
+      opts.push({ label: `Carry ${it.name}`, pick: { mode: 'carry' } });
+    } else {
+      u.items.forEach((id, k) => {
+        const cur = ITEMS[id];
+        opts.push({ label: `Swap: ${slotTag(u, k)}${cur.name} goes to camp`, pick: { mode: 'equip', slot: k }, enabled: !cur.bound, reason: `${cur.name} can't be put down.` });
+      });
+    }
+    opts.push({ label: `Send ${it.name} to the camp chest`, pick: { mode: 'camp' } });
+    const info = `${compareText(u, item)}${full ? `\n${u.name}'s hands are full (${MAX_ITEMS}/${MAX_ITEMS}). Anything swapped out waits in the camp chest.` : ''}`;
+    const i = await menu(this, `Chest: ${it.name}`, opts.map((o) => ({ label: o.label, enabled: o.enabled, reason: o.reason })), { info });
+    if (i < 0) { this.enterCommand(); return; }
+    await this.commit({ type: 'stay', pick: opts[i].pick });
+  }
+
+  async wheelFlow(u: Unit, site: Site) {
+    const st = this.st;
+    this.mode = 'busy';
+    this.clearCmd();
+    const other = site.id === 'wheelN' ? 'wheelS' : 'wheelN';
+    const saves = DISTRICT[site.id], loses = DISTRICT[other];
+    let cost: string;
+    if (st.flags[other]) cost = `The ${saves} will be saved as well. Nobody loses a roof.`;
+    else if (st.flags.raft) cost = `Pip's raft braces this wheel. You then have until the end of round ${RAFT_DEADLINE} to turn the other one, or the ${loses} is evacuated and loses its building.`;
+    else cost = `This saves the ${saves}. The ${loses} is evacuated, but it loses its building. This can't be undone.`;
+    Banter.block(true);
+    const k = await choose(this, [`Turn the wheel • Save the ${saves}`, 'Just wait here', 'Back'], { s: 'Wheel', t: cost });
+    Banter.block(false);
+    if (k === 0) return this.commit({ type: 'stay' });
+    if (k === 1) return this.commit({ type: 'stay', plain: true });
+    this.enterCommand();
   }
 
   async magicMenu() {
@@ -684,18 +918,24 @@ export class BattleScene extends Phaser.Scene {
     this.mode = 'busy';
     this.clearCmd();
     for (;;) {
-      const i = await menu(this, `${u.name}'s items (${u.items.length}/${MAX_ITEMS})`, u.items.map((id, k) => ({ label: `${k === u.equipped ? '[E] ' : ''}${ITEMS[id].name}` })), { info: 'Equipping is free. Using, giving or the horn ends the turn.' });
-      if (i < 0) { this.enterCommand(); return; }
+      this.drawRangePreview(u);
+      const i = await menu(this, `${u.name}'s items (${u.items.length}/${MAX_ITEMS})`, u.items.map((id, k) => ({ label: `${slotTag(u, k)}${ITEMS[id].name}` })), { info: 'Switching weapons is free until you act; Back (undo) restores the one you started with. Using, giving or the horn ends the turn. Accessories are changed at camp.' });
+      if (i < 0) { this.overlay.clear(); this.enterCommand(); return; }
       const it = ITEMS[u.items[i]];
       const opts: string[] = [];
       if (it.kind === 'consumable') opts.push('Use');
       if (it.kind === 'weapon' && canEquip(u, it.id) && u.equipped !== i) opts.push('Equip');
       if (it.id === 'retreat_horn') opts.push('Blow the horn (retreat)');
-      if (!it.bound) opts.push('Give to adjacent ally', 'Discard');
-      const j = await menu(this, it.name, opts.map((o) => ({ label: o })), { info: it.desc });
+      if (!it.bound && !it.keepsake && !it.unique) opts.push('Give to adjacent ally', 'Discard');
+      else if (!it.bound) opts.push('Give to adjacent ally');
+      const j = await menu(this, it.name, opts.map((o) => ({ label: o })), { info: it.kind === 'weapon' || it.kind === 'accessory' ? compareText(u, it.id) : it.desc });
       if (j < 0) continue;
       const o = opts[j];
-      if (o === 'Equip') { equip(st, u, i); Audio.play('select'); this.save(); continue; }
+      if (o === 'Equip') {
+        equip(st, u, i); Audio.play('select'); this.save(); this.syncAll();
+        if (u.leader && (st.pending?.swaps || 0) === 3) Banter.ui(this, 'weapons.thirdSwapSameTurn', st.round);
+        continue;
+      }
       if (o === 'Discard') {
         const k = await choose(this, ['Keep it', `Throw away ${it.name}`], { t: `Discard ${it.name}? It is gone for good.` });
         if (k === 1) { discard(u, i); this.save(); }
@@ -722,6 +962,15 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
     }
+  }
+
+  /** While choosing gear: the current weapon's reach and anyone it could hit right now. */
+  drawRangePreview(u: Unit) {
+    this.overlay.clear();
+    const [mn, mx] = attackRange(u);
+    this.tilesFill(tilesInRange(this.st.map, u.x, u.y, mn, mx), 0xff3c3c, 0.22);
+    for (const t of attackTargets(this.st, u)) this.overlay.lineStyle(2, 0xff6a6a, 1).strokeRect(t.x * T + 1, t.y * T + 1, T - 2, T - 2);
+    this.overlay.lineStyle(2, 0xffffff, 0.9).strokeRect(u.x * T, u.y * T, T, T);
   }
 
   async commit(a: Action) {
@@ -769,7 +1018,8 @@ export class BattleScene extends Phaser.Scene {
       if (u.side === 'ally') {
         await this.centerOn(u.x, u.y);
         if ((window as unknown as { __autoBattle?: boolean }).__autoBattle) {
-          const ev = playerTurn(st, { acceptOffer: !!(window as unknown as { __acceptOffer?: boolean }).__acceptOffer });
+          const w = window as unknown as { __acceptOffer?: boolean; __autoOpts?: Record<string, unknown> };
+          const ev = playerTurn(st, { acceptOffer: !!w.__acceptOffer, ...(w.__autoOpts || {}) });
           this.save();
           await this.play(ev);
           continue;
@@ -884,11 +1134,41 @@ export class BattleScene extends Phaser.Scene {
           Audio.play('chest');
           const c = this.chestImgs.get(e.flag);
           c?.setFrame(tileFrame(this, 'chest_open'));
-          toast(this, `${unitById(st, e.id).name} found ${ITEMS[e.item].name}!${e.stored ? ' (hands full: sent to the reserve camp)' : ''}`, COL.gold, 2400);
+          const who = unitById(st, e.id).name, name = ITEMS[e.item]?.name || e.item;
+          const msg = e.displaced ? `${who} took ${name}; ${ITEMS[e.displaced]?.name} went to the camp chest.`
+            : e.stored ? `${who} found ${name}. It went to the camp chest.` : `${who} found ${name}!`;
+          toast(this, msg, COL.gold, 2600);
+          this.syncAll();
           await this.wait(700);
           break;
         }
-        case 'telegraph': this.drawTelegraphs(); Audio.play('drain'); await this.wait(400); break;
+        case 'site': this.drawSites(); break;
+        case 'interact': Audio.play(e.kind === 'bell' ? 'turn' : 'select'); this.drawSites(); await this.wait(250); break;
+        case 'pull': {
+          const s = this.sprites.get(e.id);
+          Audio.play('step');
+          if (s) {
+            const [x, y] = e.to;
+            this.tweens.add({ targets: s.base, x: x * T + T / 2, y: y * T + T - 4, duration: 220 });
+            await new Promise<void>((r) => this.tweens.add({ targets: s.spr, x: x * T + T / 2, y: y * T + T, duration: 220, onComplete: () => r() }));
+          }
+          this.drawHp(unitById(st, e.id));
+          break;
+        }
+        case 'heal': { const t = unitById(st, e.target); Audio.play('mend'); this.floatAt(t.x, t.y, `+${e.amount}`, COL.green); this.drawHp(t); await this.wait(350); break; }
+        case 'damage': {
+          const t = unitById(st, e.id);
+          Audio.play('hit');
+          this.floatAt(t.x, t.y, `${e.amount}`, e.source === 'flood' ? '#8ac8ff' : '#ffb070');
+          const s = this.sprites.get(e.id);
+          if (s) this.tweens.add({ targets: s.spr, alpha: 0.3, yoyo: true, duration: 80, repeat: 1 });
+          this.drawHp(t, e.hpAfter);
+          await this.wait(260);
+          break;
+        }
+        case 'saved': { const t = unitById(st, e.id); Audio.play('crit'); this.floatAt(t.x, t.y, 'Dry Match!', COL.gold); toast(this, `${t.name}'s Dry Match flares: they hold on at 1 HP.`, COL.gold, 2400); await this.wait(500); break; }
+        case 'cue': break;
+        case 'telegraph': this.drawTelegraphs(); Audio.play(e.id === 'flood' ? 'step' : e.id.startsWith('fire:') ? 'hellfire' : 'drain'); await this.wait(400); break;
         case 'offer': await this.offerFlow(); break;
         case 'control': Audio.play('lucifer'); toast(this, `Control ${e.value}${e.unlocked.length ? ` • ${e.unlocked.join(', ')} can now be requested` : ''}`, COL.violet, 2600); await this.wait(700); break;
         case 'terrain': { const img = this.tileImgs[idx(st.map, e.x, e.y)]; img?.setFrame(tileFrame(this, this.mapTiles[idx(st.map, e.x, e.y)])); this.drawDepthLayer(); break; }
@@ -897,6 +1177,10 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     this.syncAll();
+    // Lucifer's private remarks come only after the animations, and never for a fallen ally's round
+    if (evs.some((e) => e.t === 'turn')) this.hintPath = null;
+    const allyDied = evs.some((e) => e.t === 'defeat' && unitById(st, e.id)?.side === 'ally');
+    Banter.fromEvents(this, evs, st.round, allyDied);
   }
 
   animMove(id: string, path: [number, number][]) {
@@ -922,7 +1206,7 @@ export class BattleScene extends Phaser.Scene {
 
   cuUnit(u: Unit, hp: number): CUUnit {
     const [, mx] = attackRange(u);
-    return { id: u.id, name: u.name, sprite: u.sprite, side: u.side, hp, maxHp: u.maxHp, level: u.level, ranged: mx >= 2 && u.equipped >= 0 && ITEMS[u.items[u.equipped]]?.weapon === 'bow' };
+    return { id: u.id, name: u.name, sprite: this.spriteKey(u), side: u.side, hp, maxHp: u.maxHp, level: u.level, ranged: mx >= 2 && u.equipped >= 0 && ITEMS[u.items[u.equipped]]?.weapon === 'bow' };
   }
 
   bgFor(terrain: string): string {
@@ -991,17 +1275,55 @@ export class BattleScene extends Phaser.Scene {
   async battleMenu() {
     if (this.mode === 'busy') { toast(this, 'Wait for the current action to finish.'); return; }
     const prev = this.mode;
-    const i = await menu(this, this.def.title, [
-      { label: 'Objective & tips' },
-      { label: `Fast enemy turns: ${Session.settings.fastBattle ? 'ON' : 'OFF'}` },
-      { label: `Close-up animations: ${Session.settings.skipCloseups ? 'OFF' : 'ON'}` },
-      { label: 'Save and return to title' },
-    ], { info: 'The battle saves after every turn and every move.' });
-    if (i === 0) await showLine(this, { s: 'Objective', t: `${this.def.objectiveText} Tap enemies to see their reach. Purple tiles are about to explode. The leader's Retreat Horn (Item) withdraws everyone safely.` });
-    if (i === 1) { Session.settings.fastBattle = !Session.settings.fastBattle; Session.saveSettings(); }
-    if (i === 2) { Session.settings.skipCloseups = !Session.settings.skipCloseups; Session.saveSettings(); }
-    if (i === 3) { this.save(); await Session.store.flush(); this.scene.stop('CloseUp'); this.scene.start('Title'); return; }
+    const st = this.st;
+    const u = current(st);
+    this.mode = 'busy';
+    type Row = { label: string; run: () => Promise<void | 'stop'> | void | 'stop'; enabled?: boolean; reason?: string };
+    const rows: Row[] = [
+      { label: 'Objective & tips', run: () => showLine(this, { s: 'Objective', t: `${this.def.objectiveText} Tap enemies to see their reach. Purple tiles are about to explode${st.chapter === 2 ? ', orange stores are about to burn, blue rows are about to flood' : ''}. The leader's Retreat Horn (Item) withdraws everyone safely.` }) },
+    ];
+    if (st.defId === 'c2_05' && u?.side === 'ally' && u.leader) rows.push({ label: '"You could help." (Lucifer)', run: () => this.askWheelHint() });
+    if (canAbandon(st) && u?.side === 'ally') rows.push({ label: 'Let the raft go (keep the one bank saved)', run: () => this.abandonFlow() });
+    rows.push(
+      { label: `Fast enemy turns: ${Session.settings.fastBattle ? 'ON' : 'OFF'}`, run: () => { Session.settings.fastBattle = !Session.settings.fastBattle; Session.saveSettings(); } },
+      { label: `Close-up animations: ${Session.settings.skipCloseups ? 'OFF' : 'ON'}`, run: () => { Session.settings.skipCloseups = !Session.settings.skipCloseups; Session.saveSettings(); } },
+      { label: `Lucifer's remarks: ${Session.settings.banter !== false ? 'ON' : 'OFF'}`, run: () => { Session.settings.banter = Session.settings.banter === false; Session.saveSettings(); } },
+      { label: 'Remarks history', run: () => showHistory(this) },
+      { label: 'Save and return to title', run: async () => { this.save(); await Session.store.flush(); this.scene.stop('CloseUp'); this.scene.start('Title'); return 'stop' as const; } },
+    );
+    const i = await menu(this, this.def.title, rows.map((r) => ({ label: r.label, enabled: r.enabled, reason: r.reason })), { info: 'The battle saves after every turn and every move.' });
+    if (i >= 0 && (await rows[i].run()) === 'stop') return;
+    if (st.outcome) { this.resolveTurn?.(); this.resolveTurn = null; return; }
+    this.mode = prev;
     if (prev === 'command') this.enterCommand();
+    else if (prev === 'move') { this.drawMoveOverlay(); this.showActHere(); }
+  }
+
+  /** Battle 05: the short question, then (asked again) the willingness check and a path overlay. */
+  async askWheelHint() {
+    const st = this.st, u = current(st)!;
+    if (!st.flags.luc05asked) {
+      st.flags.luc05asked = true;
+      this.save();
+      await runNodes(this, SCRIPTS.c2_luc05a);
+      return;
+    }
+    const r = luciferWheelHint(st, u);
+    this.save();
+    if (r.agreed && r.path.length) {
+      await runNodes(this, SCRIPTS.c2_luc05yes);
+      this.hintPath = { id: u.id, path: r.path };
+    } else await runNodes(this, SCRIPTS.c2_luc05no);
+  }
+
+  async abandonFlow() {
+    Banter.block(true);
+    const k = await choose(this, ['Keep trying for both', 'Let the raft go'], { s: 'Pip', t: 'If I let her go, the bank you saved stays saved and the other district is evacuated. It loses its building.' });
+    Banter.block(false);
+    if (k !== 1) return;
+    const ev = abandonSecondBank(this.st);
+    this.save();
+    await this.play(ev);
   }
 
   async finish() {
