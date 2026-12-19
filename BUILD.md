@@ -25,6 +25,8 @@ and the Control menu say so; later borrowed powers show as `???`).
 * **Equipment and camp**: accessory slot (Waders, Second Thought, locket, Dry Match, …), carry/equip/swap
   when picking up loot with a full bag (displaced items go to camp), tempering (no stacking), salvage and
   voucher rewards, camp preview with Deploy.
+* **Chapter opening**: after the prison-door scene the party starts in Bellford (one-time tip: revive at the
+  sanctuary, shop, set who deploys at camp); the river scene and *The High Road* begin at the east gate.
 * **Recruitment**: Mara (contract A, joins at victory) and Edda (register recovered in B).
 * **Highwater hub**: walkable map with rails, sanctuary boat, Bellford gate, shop, camp and NPCs; free
   travel back to Bellford.
@@ -177,7 +179,11 @@ defeat → sanctuary → retry path works through the UI. (Those runs also expos
 farmed by losing after accepting Lucifer's offer; fixed and covered by a unit test.)
 
 ### Browser test: `npm run test:e2e2` (Chapter 2, same viewport and touch emulation)
-Two full runs on 2026-12-18 (the second on the final production build): **12 / 12 checks passed** both times.
+Two full runs on 2026-12-18: **12 / 12 checks passed** both times. A third run on 2026-12-19 adds the check
+"Chapter 2 opens in Bellford before the first battle": it passed, along with 11 others. The old footbridge
+check failed because the autoplayer's raft reached only the north bank before the deadline, a valid
+outcome; that check now verifies the outcome is recorded consistently instead of requiring both banks. A fourth
+run on the same build passed **13 / 13** (again one bank saved; both banks were saved in the first two runs).
 
 * PASS  a Chapter 1 save (schema 1) loads and is upgraded, keeping a backup copy  — gold=122 roster=6
 * PASS  Item ▸ Equip switches the leader to the bow for free (pose changes to the bow look)  — lead_f_bow

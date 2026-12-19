@@ -347,6 +347,14 @@ export class TownScene extends Phaser.Scene {
       ]);
       this.saveNow();
     }
+    if (c.chapter >= 2 && !this.isHub && !c.flags.c2_highwater && !c.flags.c2_prepTip) {
+      c.flags.c2_prepTip = true;
+      await this.talk([
+        { s: 'Tip', t: 'Prepare before you leave. Brother Aldo at the sanctuary revives fallen friends, the shop sells gear, and the camp sets who deploys.' },
+        { s: 'Tip', t: 'When you are ready, leave by the east gate for the flooded border.' },
+      ]);
+      this.saveNow();
+    }
     this.refreshHud();
   }
 
@@ -356,8 +364,8 @@ export class TownScene extends Phaser.Scene {
     if (c.chapter >= 2 && this.tileAt(this.px, this.py) === 'g') {
       this.busy = true; this.path = [];
       if (!c.flags.c2_highwater) {
-        const i = await choose(this, ['Head west (Battle: The High Road)', 'Stay in Bellford'], { t: 'The road west runs down into the flood.' });
-        if (i === 0) return startBattle(this, 'c2_01');
+        const i = await choose(this, ['Take the border road (Battle: The High Road)', 'Stay in Bellford'], { t: 'The road to the flooded border. Two days out, it runs down into the river.' });
+        if (i === 0) return c.flags.c2_roadSeen ? startBattle(this, 'c2_01') : playScript(this, 'c2_road');
       } else {
         const i = await choose(this, ['Travel to Highwater', 'Stay in Bellford'], { t: 'The road to Highwater.' });
         if (i === 0) return goHub(this);

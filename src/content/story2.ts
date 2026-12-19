@@ -24,6 +24,11 @@ export const SCRIPTS2: Record<string, SNode[]> = {
     { label: 'accepted' }, luc('Your left knee clicks. Have that looked at.'), { goto: 'road' },
     { label: 'refused' }, luc('You did admirably. I particularly enjoyed the part where you nearly died.'),
     { label: 'road' },
+    luc('Do get your affairs in order first. The flood will wait. Floods are patient like that.'),
+  ],
+
+  // Played when the party leaves Bellford by the east gate for the first time.
+  c2_road: [
     { music: 'town' }, { bg: 'river' },
     { t: 'Two days west, the lowland road goes into the river and does not come out. A road sign sticks up out of the water. Someone has scratched out the word "High".' },
     { s: 'Nera', p: 'nera', t: "Soldiers on the causeway. They're taking every ferry that floats." },

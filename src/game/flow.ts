@@ -79,7 +79,11 @@ export function afterScript(scene: Phaser.Scene, id: string) {
       Session.unlockReplay();
       return go(scene, 'ChapterEnd', { chapter: 1 });
     // ---------------------------------------------------------------- Chapter 2
-    case 'c2_open': return startBattle(scene, 'c2_01');
+    case 'c2_open':
+      // open in Bellford, so the party can revive, shop and pick who deploys before the first battle
+      Session.save({ kind: 'town', map: 'bellford', x: 12, y: 10, dir: 'down' });
+      return go(scene, 'Town', { map: 'bellford', x: 12, y: 10, dir: 'down' });
+    case 'c2_road': c.flags.c2_roadSeen = true; return startBattle(scene, 'c2_01');
     case 'c2_after01': return playScript(scene, 'c2_arrive');
     case 'c2_arrive': c.flags.c2_arrived = true; return goHub(scene);
     case 'c2_pre02': return startBattle(scene, 'c2_02');
