@@ -17,7 +17,10 @@ import { compareText, slotTag } from '../ui/gear';
 import { runAiTurn } from '../sim/ai';
 import { playerTurn } from '../sim/autoplay';
 import { idx, pathTo, manhattan, threatArea, tilesInRange, terrainAt } from '../sim/movement';
-import { type Unit, attackRange, className, knownSpells, totalAtk, canEquip, canWear, defOf, weaponOf, accessoryOf } from '../sim/units';
+import { type Unit, attackRange, className, knownSpells, totalAtk, canEquip, canWear, defOf, weaponOf, accessoryOf, xpToNext, XP_PER_LEVEL } from '../sim/units';
+
+/** Floating XP text: the gain plus what is still needed for the next level. */
+const xpFloat = (amount: number, toNext?: number) => (toNext != null ? `+${amount} XP (${toNext} to next Lv)` : `+${amount} XP`);
 import { ITEMS, SPELLS, MAX_ITEMS, type SpellId } from '../sim/data';
 import { COVER, TERRAIN_NAMES } from '../sim/terrain';
 import { commitPermanent } from '../sim/campaign';
@@ -464,6 +467,7 @@ export class BattleScene extends Phaser.Scene {
       `HP ${u.hp}/${u.maxHp}  MP ${u.mp}/${u.maxMp}  ATK ${totalAtk(u)}  DEF ${defOf(u)}  AGI ${u.agi}  MOV ${u.mov}`,
       `${w}${accessoryOf(u) ? ` + ${accessoryOf(u)!.name}` : ''} • range ${mn === mx ? mn : `${mn}-${mx}`} • on ${TERRAIN_NAMES[terrainAt(this.st.map, u.x, u.y)]}`,
     ];
+    if (u.side === 'ally') lines.push(`XP ${u.xp}/${XP_PER_LEVEL} • ${xpToNext(u)} more to reach Lv${u.level + 1}`);
     if (u.armored) lines.push('Armored.');
     if (u.exposed) lines.push('Exposed: DEF -2 until its next turn.');
     if (u.side === 'enemy' && u.ai) lines.push(AI_HINT[u.ai] || '');
@@ -1080,8 +1084,8 @@ export class BattleScene extends Phaser.Scene {
         case 'attack':
         case 'spell': {
           // gather the XP that immediately follows so the close-up can show it
-          const xp: { id: string; amount: number }[] = [];
-          while (evs[k + 1]?.t === 'xp') { const x = evs[k + 1] as Extract<BEvent, { t: 'xp' }>; xp.push({ id: x.id, amount: x.amount }); k++; }
+          const xp: { id: string; amount: number; toNext?: number }[] = [];
+          while (evs[k + 1]?.t === 'xp') { const x = evs[k + 1] as Extract<BEvent, { t: 'xp' }>; xp.push({ id: x.id, amount: x.amount, toNext: x.toNext }); k++; }
           await this.animExchange(e, xp);
           break;
         }
@@ -1096,7 +1100,7 @@ export class BattleScene extends Phaser.Scene {
           break;
         }
         case 'give': toast(this, `${unitById(st, e.actor).name} gave ${ITEMS[e.item].name} to ${unitById(st, e.target).name}.`); await this.wait(400); break;
-        case 'xp': { const u = unitById(st, e.id); this.floatAt(u.x, u.y, `+${e.amount} XP`, COL.gold); await this.wait(300); break; }
+        case 'xp': { const u = unitById(st, e.id); this.floatAt(u.x, u.y, xpFloat(e.amount, e.toNext), COL.gold); await this.wait(300); break; }
         case 'levelup': {
           const u = unitById(st, e.up.unitId);
           Audio.play('levelup');
@@ -1215,7 +1219,7 @@ export class BattleScene extends Phaser.Scene {
     return ({ road: 'road', grass: 'field', woods: 'forest', hill: 'hill', ford: 'river', water: 'river' } as Record<string, string>)[terrain] || 'field';
   }
 
-  async animExchange(e: Extract<BEvent, { t: 'attack' } | { t: 'spell' }>, xp: { id: string; amount: number }[]) {
+  async animExchange(e: Extract<BEvent, { t: 'attack' } | { t: 'spell' }>, xp: { id: string; amount: number; toNext?: number }[]) {
     const st = this.st;
     const actor = unitById(st, e.actor);
     const units: Record<string, CUUnit> = { [actor.id]: this.cuUnit(actor, actor.hp) };
@@ -1252,7 +1256,7 @@ export class BattleScene extends Phaser.Scene {
         }
         await this.wait(600);
       }
-      for (const x of xp) { const u = unitById(st, x.id); this.floatAt(u.x, u.y, `+${x.amount} XP`, COL.gold); }
+      for (const x of xp) { const u = unitById(st, x.id); this.floatAt(u.x, u.y, xpFloat(x.amount, x.toNext), COL.gold); }
       if (xp.length) await this.wait(300);
       return;
     }

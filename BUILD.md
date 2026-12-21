@@ -27,6 +27,8 @@ and the Control menu say so; later borrowed powers show as `???`).
   voucher rewards, camp preview with Deploy.
 * **Chapter opening**: after the prison-door scene the party starts in Bellford (one-time tip: revive at the
   sanctuary, shop, set who deploys at camp); the river scene and *The High Road* begin at the east gate.
+* **Experience counter** (2026-12-21): XP still needed for the next level is shown in the party and camp lists
+  ("Next Lv: 34 XP"), the character details, the battle unit panel, and the "+N XP (M to next Lv)" pop-ups.
 * **Recruitment**: Mara (contract A, joins at victory) and Edda (register recovered in B).
 * **Highwater hub**: walkable map with rails, sanctuary boat, Bellford gate, shop, camp and NPCs; free
   travel back to Bellford.
@@ -115,7 +117,9 @@ and the Control menu say so; later borrowed powers show as `???`).
 
 ## Test results (actual runs in this container)
 
-### Unit tests: `npm test` → 80 / 80 passed (2026-12-18, after Chapter 2)
+### Unit tests: `npm test` → 82 / 82 passed (2026-12-21; `tests/unit/xp.test.ts` adds 2 for the XP counter)
+
+As of 2026-12-18, after Chapter 2 (80 tests):
 `tests/unit/ch2.test.ts` (33): equipment rules; bow→lance swap and undo; bow can't hit adjacent; every weapon
 effect incl. diagonal whip and anchored commanders; Breaker −2; Waders, Second Thought, locket, Dry Match;
 Mara ford; full-bag pickup swap / send to camp / plain stay; chests commit once; each battle's special rule

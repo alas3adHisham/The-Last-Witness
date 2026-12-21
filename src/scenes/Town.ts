@@ -15,7 +15,7 @@ import { txt, button, showLine, showLines, choose, toast, menu, COL, type Line }
 import { Audio } from '../audio/audio';
 import { ITEMS, MAX_ITEMS, CLASSES } from '../sim/data';
 import { buy, sell, revive, reviveCost, promoteAtSanctuary, toggleDeploy, leader, canPromote, type Campaign } from '../sim/campaign';
-import { className, canEquip, totalAtk, autoEquip, defOf, accessoryOf, weaponOf, type Unit } from '../sim/units';
+import { className, canEquip, totalAtk, autoEquip, defOf, accessoryOf, weaponOf, xpToNext, XP_PER_LEVEL, type Unit } from '../sim/units';
 import { toCamp, fromCamp, recoverStarterSword, ownsStarterSword } from '../sim/chapter2';
 import { compareText, slotTag } from '../ui/gear';
 const recoverStarterSwordAvailable = (c: Campaign) => !ownsStarterSword(c);
@@ -508,7 +508,7 @@ export class TownScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------ menus
-  unitLine(u: Unit) { return `${u.name}  Lv${u.level} ${className(u)}  HP ${u.hp}/${u.maxHp}${u.fallen ? '  (fallen)' : ''}`; }
+  unitLine(u: Unit) { return `${u.name}  Lv${u.level} ${className(u)}  HP ${u.hp}/${u.maxHp}  Next Lv: ${xpToNext(u)} XP${u.fallen ? '  (fallen)' : ''}`; }
 
   async partyMenu() {
     if (this.busy) return;
@@ -543,7 +543,7 @@ export class TownScene extends Phaser.Scene {
   statText(u: Unit) {
     const w = weaponOf(u)?.name || 'none';
     const acc = accessoryOf(u)?.name;
-    return `HP ${u.hp}/${u.maxHp}  MP ${u.mp}/${u.maxMp}  ATK ${totalAtk(u)}  DEF ${defOf(u)}  AGI ${u.agi}  MOV ${u.mov}  XP ${u.xp}/100  Weapon: ${w}${acc ? `  Accessory: ${acc}` : ''}`;
+    return `HP ${u.hp}/${u.maxHp}  MP ${u.mp}/${u.maxMp}  ATK ${totalAtk(u)}  DEF ${defOf(u)}  AGI ${u.agi}  MOV ${u.mov}  XP ${u.xp}/${XP_PER_LEVEL} (${xpToNext(u)} more for Lv${u.level + 1})  Weapon: ${w}${acc ? `  Accessory: ${acc}` : ''}`;
   }
 
   async unitMenu(u: Unit) {

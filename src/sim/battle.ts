@@ -4,7 +4,7 @@ import { ITEMS, MAX_ITEMS, SPELLS, type SpellId } from './data';
 import { type RngState, int, makeRng, shuffle } from './rng';
 import { type BattleMap, idx, manhattan, reach, pathTo, tilesInRange, terrainAt, unitAt, inBounds, stepCost } from './movement';
 import { type Strike, type SpellHit, resolveAttack, spellArea, applySpell, xpFor, previewDamage, hurt } from './combat';
-import { type Unit, type LevelUp, attackRange, canEquip, canWear, gainXp, knownSpells, autoEquip, totalAtk, weaponOf, takeItem, wears, hasTrait } from './units';
+import { type Unit, type LevelUp, attackRange, canEquip, canWear, gainXp, knownSpells, autoEquip, totalAtk, weaponOf, takeItem, wears, hasTrait, xpToNext } from './units';
 import { type LuciferState, requestPower, unlockedPowers, addControl } from './lucifer';
 import { type Terrain, canLand } from './terrain';
 
@@ -73,7 +73,7 @@ export type BEvent =
   | { t: 'spell'; actor: string; spell: string; rank: 1 | 2; center: [number, number]; hits: SpellHit[]; terrain: Terrain }
   | { t: 'item'; actor: string; item: string; target: string; amount: number }
   | { t: 'give'; actor: string; item: string; target: string }
-  | { t: 'xp'; id: string; amount: number }
+  | { t: 'xp'; id: string; amount: number; toNext?: number }
   | { t: 'levelup'; up: LevelUp }
   | { t: 'defeat'; id: string }
   | { t: 'say'; s: string; text: string }
@@ -464,8 +464,10 @@ export function askLucifer(s: BattleState, power: string): { granted: boolean; e
 
 function award(s: BattleState, u: Unit, amount: number, ev: BEvent[]) {
   if (amount <= 0 || u.side !== 'ally') return;
-  ev.push({ t: 'xp', id: u.id, amount });
+  const e: Extract<BEvent, { t: 'xp' }> = { t: 'xp', id: u.id, amount };
+  ev.push(e);
   const up = gainXp(u, amount, s.rng);
+  e.toNext = xpToNext(u);
   if (up) ev.push({ t: 'levelup', up });
 }
 

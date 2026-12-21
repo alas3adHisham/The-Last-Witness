@@ -158,6 +158,10 @@ export function applyGrowth(u: Unit, rng: RngState | null): Record<StatKey, numb
 
 export interface LevelUp { unitId: string; level: number; gains: Record<StatKey, number>; learned: string[] }
 
+export const XP_PER_LEVEL = 100;
+/** Experience still needed for the next level (every level takes 100 XP; there is no level cap). */
+export const xpToNext = (u: Unit) => Math.max(0, XP_PER_LEVEL - u.xp);
+
 /** Add XP; level up at 100 (possibly more than once is impossible since XP per action <= 49). */
 export function gainXp(u: Unit, amount: number, rng: RngState): LevelUp | null {
   u.xp += amount;

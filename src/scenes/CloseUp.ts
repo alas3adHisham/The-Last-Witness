@@ -10,7 +10,7 @@ export interface CUData {
   ev: Extract<BEvent, { t: 'attack' } | { t: 'spell' }>;
   units: Record<string, CUUnit>;
   bg: string;
-  xp?: { id: string; amount: number }[];
+  xp?: { id: string; amount: number; toNext?: number }[];
   levelups?: string[];
   onDone: () => void;
 }
@@ -150,7 +150,7 @@ export class CloseUpScene extends Phaser.Scene {
       if (this.finished) return;
       const u = d.units[x.id];
       if (!u) continue;
-      txt(this, W / 2, H / 2 - 60, `${u.name} gains ${x.amount} XP`, { size: 30, color: COL.gold, origin: [0.5, 0.5], stroke: true });
+      txt(this, W / 2, H / 2 - 60, `${u.name} gains ${x.amount} XP${x.toNext != null ? ` • ${x.toNext} to next level` : ''}`, { size: 30, color: COL.gold, origin: [0.5, 0.5], stroke: true });
       Audio.play('coin');
       await this.wait(650);
     }
