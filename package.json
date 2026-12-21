@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:e2e": "node tests/e2e/e2e.mjs",
     "assets": "python3 tools/build_assets.py",
-    "test:e2e2": "node tests/e2e/e2e2.mjs"
+    "test:e2e2": "node tests/e2e/e2e2.mjs",
+    "test:training": "node tests/e2e/training.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

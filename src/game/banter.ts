@@ -15,7 +15,9 @@ function state() {
   return b;
 }
 
-function enabled() { return Session.settings.banter !== false; }
+/** Training matches are quiet: no remark is spent on sparring. */
+let quiet = false;
+function enabled() { return !quiet && Session.settings.banter !== false; }
 
 /** Small caption at the top of the screen with Lucifer's portrait. Tap to dismiss; fades on its own. */
 export function showCaption(scene: Phaser.Scene, text: string) {
@@ -40,6 +42,7 @@ export function showCaption(scene: Phaser.Scene, text: string) {
 }
 
 export const Banter = {
+  suspend(v: boolean) { quiet = v; },
   battleStart() { if (Session.campaign) state().enc = newEncounter(); },
   battleEnd() { /* counters stay until the next encounter begins */ },
   campVisit() { if (Session.campaign) state().sinceCamp = 0; },

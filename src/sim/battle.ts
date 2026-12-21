@@ -464,6 +464,14 @@ export function askLucifer(s: BattleState, power: string): { granted: boolean; e
 
 function award(s: BattleState, u: Unit, amount: number, ev: BEvent[]) {
   if (amount <= 0 || u.side !== 'ally') return;
+  // training: each trainee earns at most the course's cap per session
+  const cap = s.flags.trainCap;
+  if (typeof cap === 'number') {
+    const k = 'trainXp:' + u.id, got = Number(s.flags[k] || 0);
+    amount = Math.min(amount, cap - got);
+    if (amount <= 0) return;
+    s.flags[k] = got + amount;
+  }
   const e: Extract<BEvent, { t: 'xp' }> = { t: 'xp', id: u.id, amount };
   ev.push(e);
   const up = gainXp(u, amount, s.rng);
@@ -782,12 +790,13 @@ function leaderCues(s: BattleState, u: Unit, ev: BEvent[]) {
 
 export function checkOutcome(s: BattleState, ev: BEvent[]) {
   if (s.outcome) return;
-  const leader = leaderOf(s);
-  if (!leader.alive) { s.outcome = 'defeat'; ev.push({ t: 'outcome', result: 'defeat' }); return; }
+  const leader = s.units.find((u) => u.leader);
+  // training without the leader: lost only when every trainee is down
+  if (leader ? !leader.alive : living(s, 'ally').length === 0) { s.outcome = 'defeat'; ev.push({ t: 'outcome', result: 'defeat' }); return; }
   const o = s.objective;
   const foes = living(s, 'enemy');
   if (o.type === 'rout' && foes.length === 0) s.outcome = 'victory';
-  if (o.type === 'reach' && ((leader.x === o.x && leader.y === o.y) || foes.length === 0)) s.outcome = 'victory';
+  if (o.type === 'reach' && ((leader && leader.x === o.x && leader.y === o.y) || foes.length === 0)) s.outcome = 'victory';
   if (o.type === 'boss') { const b = s.units.find((x) => x.id === o.id); if (b && !b.alive) s.outcome = 'victory'; }
   if (o.type === 'custom' && hooks(s).isVictory?.(s)) s.outcome = 'victory';
   if (s.outcome) ev.push({ t: 'outcome', result: s.outcome });

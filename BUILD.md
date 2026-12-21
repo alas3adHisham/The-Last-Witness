@@ -29,6 +29,14 @@ and the Control menu say so; later borrowed powers show as `???`).
   sanctuary, shop, set who deploys at camp); the river scene and *The High Road* begin at the east gate.
 * **Experience counter** (2026-12-21): XP still needed for the next level is shown in the party and camp lists
   ("Next Lv: 34 XP"), the character details, the battle unit panel, and the "+N XP (M to next Lv)" pop-ups.
+* **Training yard and battle spoils** (2026-12-21): once per day (a day = the stretch between story
+  victories), the camp in Bellford (from after Market Steps) and Highwater lets 1 or 2 characters spar for a
+  fee (Ch1 5/8/12 gold, Ch2 8/12/20). Each trainee faces one partner matched to them (an archer for ranged
+  fighters), one level below / equal / above, and earns at most 30 / 45 / 60 XP, kept win or lose. No gold,
+  loot, Control or Lucifer remarks; nobody is left fallen. Story victories now also pay a bounty for each
+  foe defeated (tier + half its level: rank and file 2, specialists 3, captains 8, bosses 12), on victory
+  only so it can't be farmed by retreating. Measured over 20 autoplayed seeds: +8 / 12 / 18 gold in Chapter 1
+  battles, +12 to +43 in Chapter 2 (about one training session per battle).
 * **Recruitment**: Mara (contract A, joins at victory) and Edda (register recovered in B).
 * **Highwater hub**: walkable map with rails, sanctuary boat, Bellford gate, shop, camp and NPCs; free
   travel back to Bellford.
@@ -117,7 +125,17 @@ and the Control menu say so; later borrowed powers show as `???`).
 
 ## Test results (actual runs in this container)
 
-### Unit tests: `npm test` → 82 / 82 passed (2026-12-21; `tests/unit/xp.test.ts` adds 2 for the XP counter)
+### Unit tests: `npm test` → 90 / 90 passed (2026-12-21)
+`tests/unit/xp.test.ts` (2): the XP counter, including the roll-over on level-up.
+`tests/unit/training.test.ts` (8): fees per chapter; opens after the first battle, once per day, training
+never advances the day; partner matching and levels; XP cap per session win or lose (all courses, 15 seeds);
+training keeps XP only (no gold, win record or Control), clears only trainees' fallen state; a leaderless
+match is lost only when every trainee is down; spoils on story victories only, added to the reward.
+
+Training XP per session (autoplayed, 60 seeds, characters from the finished Chapter 1 save; a careful player
+does better with the fragile ones): Easy about 20–30 XP for everyone; Normal 24–45; Hard 17–60. Strong
+melee characters and Sela usually reach the cap; Orren (mage) and Ivo (scout) win less often alone and earn
+roughly 20–35, and on Hard Ivo alone always lost (still about 17 XP). Pairs win more often than solos.
 
 As of 2026-12-18, after Chapter 2 (80 tests):
 `tests/unit/ch2.test.ts` (33): equipment rules; bow→lance swap and undo; bow can't hit adjacent; every weapon
@@ -206,6 +224,13 @@ The test starts from a real finished-Chapter-1 save injected into IndexedDB, wal
 touch (rails, sanctuary boat when someone fell, Bellford gate, camp Deploy), and takes the branch that
 exercises the most content (both contracts, raft, hearing, repay). In the first run Battle 02 was lost
 once; the group revived at the sanctuary boat and won the retry.
+
+After adding training and spoils (2026-12-21, production build): `npm run test:e2e` **15 / 15**,
+`npm run test:e2e2` **13 / 13** (Chapter 2 ends with 386 gold instead of 177–187, from the bounties), and the
+new `npm run test:training` **11 / 11**: the Bellford camp offers the yard; courses show fees 8 / 12 / 20 and
+caps 30 / 45 / 60; two trainees picked (Nera, Brann) each face one matched partner; 12 gold paid once and no
+gold won; Nera +40 and Brann +40 XP (within the cap of 45); nobody else changed and no win recorded; nobody
+left fallen, back in town; the yard then shows "done today"; no page errors.
 
 Screenshots of the runs are written to `test-results/` and `test-results/ch2/` (not committed).
 

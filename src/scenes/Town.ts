@@ -1,7 +1,8 @@
 // Bellford: tap-to-walk / keyboard exploration, NPCs, shop, sanctuary, reserve camp and party menu.
 import Phaser from 'phaser';
 import { Session } from '../game/session';
-import { playScript, startBattle, go, startChapter2, goHub } from '../game/flow';
+import { playScript, startBattle, go, startChapter2, goHub, startTraining } from '../game/flow';
+import { COURSES, COURSE_IDS, MAX_TRAINEES, canTrain, partnerLevel, trainedToday, trainingFee, trainingOpen } from '../content/training';
 import { TOWN_ROWS, TOWN_LEGEND, townNpcs, NPC_LINES, type Npc, type Dir } from '../content/town';
 import { HW_LEGEND, hubRows, hubNpcs, HUB_LINES, hubObjective } from '../content/highwater';
 import { Hub } from './hub';
@@ -647,6 +648,37 @@ export class TownScene extends Phaser.Scene {
     this.busy = false;
   }
 
+  /** Training yard: pick a course, then 1 or 2 trainees, pay, spar. Returns true once a match starts. */
+  async trainingYard(): Promise<boolean> {
+    const c = this.c;
+    const k = await menu(this, `Training yard • ${c.gold} gold`, COURSE_IDS.map((id) => {
+      const fee = trainingFee(c, id);
+      return { label: `${COURSES[id].title} • ${fee}g • up to ${COURSES[id].cap} XP each`, enabled: c.gold >= fee, reason: `Not enough gold (${fee} needed).` };
+    }), { info: `Once a day, 1 or ${MAX_TRAINEES} characters spar. Experience is kept win or lose; no gold or loot. ` + COURSE_IDS.map((id) => COURSES[id].blurb.split('.')[0]).join(' / ') + '.' });
+    if (k < 0) return false;
+    const id = COURSE_IDS[k];
+    const picked: string[] = [];
+    for (;;) {
+      const rows = c.roster.map((u) => ({
+        label: `${picked.includes(u.id) ? '✓ ' : '   '}${this.unitLine(u)}`,
+        enabled: canTrain(u) && (picked.includes(u.id) || picked.length < MAX_TRAINEES),
+        reason: u.fallen ? 'Fallen: revive them at the sanctuary first.' : `At most ${MAX_TRAINEES} can train at once.`,
+      }));
+      rows.push({ label: picked.length ? `Start: ${picked.length} chosen` : 'Choose 1 or 2 first', enabled: picked.length > 0, reason: 'Choose who trains.' });
+      const j = await menu(this, `${COURSES[id].title}: who trains?`, rows, { info: COURSES[id].blurb });
+      if (j < 0) return false;
+      if (j === c.roster.length) break;
+      const uid = c.roster[j].id;
+      if (picked.includes(uid)) picked.splice(picked.indexOf(uid), 1); else picked.push(uid);
+    }
+    const trainees = c.roster.filter((u) => picked.includes(u.id));
+    const fee = trainingFee(c, id);
+    const who = trainees.map((u) => `${u.name} (vs Lv${partnerLevel(u, id)})`).join(' and ');
+    const ok = await choose(this, [`Pay ${fee} gold and spar`, 'Not now'], { t: `${COURSES[id].title}: ${who}. Up to ${COURSES[id].cap} XP each. This uses today's training.` });
+    if (ok !== 0) return false;
+    return startTraining(this, id, trainees, { map: this.mapId, x: this.px, y: this.py, dir: this.dir });
+  }
+
   async camp() {
     this.busy = true;
     const c = this.c;
@@ -658,6 +690,11 @@ export class TownScene extends Phaser.Scene {
         { label: `Camp chest (${c.storage.length})`, enabled: c.storage.length > 0, reason: 'The chest is empty.' },
         { label: 'Store carried gear' },
         { label: 'Recover the starter sword', enabled: recoverStarterSwordAvailable(c), reason: 'You still have it.' },
+        {
+          label: trainedToday(c) ? 'Training yard (done today)' : 'Training yard',
+          enabled: trainingOpen(c) && !trainedToday(c),
+          reason: !trainingOpen(c) ? 'The yard opens once the square is safe.' : 'Already trained today. A new day starts after the next story battle.',
+        },
       ];
       const i = await menu(this, this.isHub ? 'Camp by the ferry' : 'Reserve camp', rows, { info: `The leader always deploys, with up to 11 companions. ${lead.name} can wield every weapon type.` });
       if (i < 0) break;
@@ -697,6 +734,8 @@ export class TownScene extends Phaser.Scene {
       } else if (i === 3) {
         if (recoverStarterSword(c)) toast(this, 'The bronze sword is back in the camp chest.', COL.green);
         this.saveNow();
+      } else if (i === 4) {
+        if (await this.trainingYard()) { await new Promise(() => {}); } // the scene is leaving for the match
       }
     }
     this.busy = false;

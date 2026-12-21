@@ -33,6 +33,11 @@ Stay into the interaction ("Stay • Open chest"). Back undoes the move until yo
 any enemy to see where it can reach. Drag to pan the map. Keyboard: arrows/WASD, Enter/Space/Z to
 confirm, Esc/X/Backspace for Back, M for the party menu.
 
+Training and gold: once a day (a new day starts after every story battle won), the camp's Training yard
+lets 1 or 2 characters spar for a small fee (Chapter 1: 5 / 8 / 12 gold, Chapter 2: 8 / 12 / 20 for easy /
+normal / hard). Each trainee earns up to 30 / 45 / 60 XP, kept win or lose; sparring pays no gold or loot.
+Story victories also pay a bounty for every foe actually defeated, more for captains and bosses.
+
 ## Install on Android
 
 Open the GitHub Pages address in Chrome, then *Add to Home screen* / *Install app*. The game opens
@@ -102,6 +107,8 @@ npm run assets
 ```bash
 npm test                                         # unit tests
 npm run build && npm run preview & npm run test:e2e   # browser test (needs Playwright + Chromium)
+npm run test:e2e2                                 # Chapter 2 browser test (same preview server)
+npm run test:training                             # training yard browser test
 ```
 
 See `BUILD.md` for the latest results and what has not been tested on a physical device.

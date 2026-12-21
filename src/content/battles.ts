@@ -2,6 +2,7 @@
 import { type BattleState, type BEvent, type Objective, type Site, registerHooks, newBattle, recruit, addUnit, unitById, leaderOf, living } from '../sim/battle';
 import { ENEMIES, HEROES } from '../sim/data';
 import { C2_BATTLES, setupCh2 } from './ch2';
+import { TRAINING_BATTLES } from './training';
 import { type Unit, type AiType, unitFromTemplate, unitAtLevel } from '../sim/units';
 import { manhattan, unitAt } from '../sim/movement';
 import { parseMap, setTile, type ParsedMap } from './maps';
@@ -111,7 +112,7 @@ export const B3: BattleDef = {
   ],
 };
 
-export const BATTLES: Record<string, BattleDef> = { b1: B1, b2: B2, b3: B3, ...C2_BATTLES };
+export const BATTLES: Record<string, BattleDef> = { b1: B1, b2: B2, b3: B3, ...C2_BATTLES, ...TRAINING_BATTLES };
 
 export interface SetupInput {
   allies: Unit[];          // leader first, already chosen for deployment

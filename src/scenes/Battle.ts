@@ -82,6 +82,7 @@ export class BattleScene extends Phaser.Scene {
 
   init(d: { state: BattleState; fresh?: boolean }) {
     this.st = normalizeBattle(d.state); this.fresh = !!d.fresh; this.ending = false;
+    Banter.suspend(!!this.st.flags.training);
     this.startedFrom = JSON.stringify(d.state); // what the scene was resumed from (checked by the browser test)
     this.sprites = new Map(); this.chestImgs = new Map(); this.tileImgs = []; this.cmd = null; this.cmdNav = null; this.mode = 'busy';
     this.sel = null; this.inspect = null; this.resolveTurn = null; this.hintPath = null;
@@ -123,7 +124,7 @@ export class BattleScene extends Phaser.Scene {
     addLighting(this, this.st.defId === 'b3' ? 'dungeon' : 'day');
     this.buildHud();
     this.setupInput();
-    const lead = st.units.find((u) => u.leader)!;
+    const lead = st.units.find((u) => u.leader) || st.units.find((u) => u.side === 'ally')!;
     this.centerOn(lead.x, lead.y, true);
     this.loop();
   }

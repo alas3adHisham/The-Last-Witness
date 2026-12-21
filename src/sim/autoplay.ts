@@ -78,7 +78,7 @@ export function playerTurn(s: BattleState, opts: AutoOpts = {}): BEvent[] {
     if (askLucifer(s, 'possession').granted) return [...ev, ...act(s, { type: 'borrowed', power: 'possession' })];
   }
   const saved = u.ai;
-  if (!u.ai) u.ai = (u.cls === 'monk' || u.cls === 'fieldmedic') ? 'medic' : 'aggressive';
+  if (!u.ai || u.ai === 'still') u.ai = (u.cls === 'monk' || u.cls === 'fieldmedic') ? 'medic' : 'aggressive';
   // like a person would: walk over to recruitable neutrals when it's cheap to do so
   const recruitable = s.units.find((n) => n.side === 'neutral' && n.alive && (n.id === 'brann' || n.id === 'ferryman' || n.id === 'pell'));
   if (recruitable && !u.leader) {

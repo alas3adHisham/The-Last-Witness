@@ -2,7 +2,9 @@
 import Phaser from 'phaser';
 import { Session } from './session';
 import { BATTLES, setupBattle } from '../content/battles';
-import { deploymentList, finishBattle } from '../sim/campaign';
+import { deploymentList, finishBattle, finishTraining } from '../sim/campaign';
+import { type CourseId, COURSES, trainingDef, trainingFee, trainingDay, isTraining } from '../content/training';
+import type { Unit } from '../sim/units';
 import type { BattleState } from '../sim/battle';
 import { SANCTUARY_SPOT } from '../content/town';
 import { REPLAY_SLOT } from '../save/format';
@@ -63,6 +65,31 @@ export function startBattle(scene: Phaser.Scene, id: string, options?: Record<st
   go(scene, 'Battle', { state: st, fresh: true });
 }
 
+/** Pay the fee and start a sparring match for 1-2 trainees; remembers where to come back to. */
+export function startTraining(scene: Phaser.Scene, id: CourseId, trainees: Unit[], back: { map: string; x: number; y: number; dir: string }) {
+  const c = Session.c;
+  const fee = trainingFee(c, id);
+  if (c.gold < fee || !trainees.length) return false;
+  c.gold -= fee;
+  c.flags.trainDay = trainingDay(c);
+  c.flags.trainBack = `${back.map},${back.x},${back.y},${back.dir}`;
+  const st = setupBattle(trainingDef(id, trainees), { allies: trainees, flags: {}, lucifer: null, seed: (Math.random() * 2 ** 31) >>> 0, rosterOrder: c.roster.map((u) => u.id) });
+  st.flags.training = true;
+  st.flags.trainCap = COURSES[id].cap;
+  Session.save({ kind: 'battle', battle: st });
+  go(scene, 'Battle', { state: st, fresh: true });
+  return true;
+}
+
+function endTraining(scene: Phaser.Scene, st: BattleState): EndInfo {
+  const c = Session.c;
+  const res = finishTraining(c, st);
+  const [map, x, y, dir] = String(c.flags.trainBack || '').split(',');
+  const spot = map ? { map, x: +x, y: +y, dir: dir as 'up' | 'down' | 'left' | 'right' } : { map: 'bellford', ...SANCTUARY_SPOT };
+  Session.save({ kind: 'town', map: spot.map, x: spot.x, y: spot.y, dir: spot.dir });
+  return { message: res.message, next: () => go(scene, 'Town', spot) };
+}
+
 /** Called by StoryScene when a script ends. */
 export function afterScript(scene: Phaser.Scene, id: string) {
   const c = Session.c;
@@ -119,6 +146,7 @@ export function playBattleIntro(scene: Phaser.Scene, id: string, options?: Recor
 
 export function endBattle(scene: Phaser.Scene, st: BattleState): EndInfo {
   const c = Session.c;
+  if (isTraining(st.defId)) return endTraining(scene, st);
   if (st.defId.startsWith('c2_')) return endCh2Battle(scene, st);
   const res = finishBattle(c, st, REWARDS[st.defId] || 0);
   if (st.outcome === 'victory') {
@@ -142,7 +170,7 @@ function endCh2Battle(scene: Phaser.Scene, st: BattleState): EndInfo {
   if (st.outcome === 'victory') {
     const next = `c2_after${st.defId.slice(3)}`;
     Session.save({ kind: 'scene', id: next, index: 0 });
-    const msg = reward ? res.message : 'Victory!';
+    const msg = res.goldChange > 0 ? res.message : 'Victory!';
     return { message: [msg, ...notes].join('\n'), next: () => go(scene, 'Story', { id: next, index: 0 }) };
   }
   // defeat or retreat: back to the sanctuary boat (or Bellford before Highwater is reached)

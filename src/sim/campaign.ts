@@ -151,6 +151,28 @@ export function commitPermanent(c: Campaign, b: BattleState) {
 
 export interface BattleResult { goldChange: number; message: string }
 
+/** Bounty tiers by enemy kind: rank and file, specialists, captains, bosses. */
+const BOUNTY_BASE: Record<string, number> = {
+  soldier: 2, spearman: 2, archer: 2, hunter: 2, c2_pike: 2, c2_hound: 2, c2_archer: 2,
+  acolyte: 3, warden: 3, c2_guard: 3, c2_medic: 3, c2_sapper: 3, c2_witch: 3,
+  c2_captain: 8, extractor: 12, c2_warden: 12,
+};
+/** Gold from the foes actually defeated in a won story battle: tier + half the foe's level. */
+export function spoils(b: BattleState): number {
+  if (b.outcome !== 'victory' || b.defId.startsWith('tr_')) return 0;
+  return b.units.filter((u) => u.side === 'enemy' && !u.alive).reduce((n, u) => n + (BOUNTY_BASE[u.key] ?? 2) + Math.floor(u.level / 2), 0);
+}
+
+/** End a training match: experience and gear changes are kept, nothing else (no gold, no loot, no Control). */
+export function finishTraining(c: Campaign, b: BattleState): BattleResult {
+  copyBack(c, b);
+  for (const u of b.units) if (u.side === 'ally') { const r = c.roster.find((x) => x.id === u.id); if (r) r.fallen = false; }
+  c.stats.turns += b.turnsTaken;
+  const msg = b.outcome === 'victory' ? 'Training complete. Everyone rests; the experience stays with them.'
+    : 'The sparring ends. No one is hurt for real, and the experience stays with them.';
+  return { goldChange: 0, message: msg };
+}
+
 /**
  * Apply the end of a battle. Experience is always kept. Leader defeat halves carried gold and
  * returns everyone to the sanctuary; the retreat horn withdraws without losing gold.
@@ -172,7 +194,10 @@ export function finishBattle(c: Campaign, b: BattleState, reward: number): Battl
     if (b.defId === 'b2' && c.flags.found_ferryman && !hasRecruit(c, 'ivo')) { addRecruit(c, 'ivo'); c.flags.recruit_ivo = true; }
     if (!c.battlesWon.includes(b.defId)) c.battlesWon.push(b.defId);
     if (b.lucifer) c.lucifer = { ...b.lucifer };
-    return { goldChange: reward, message: `Victory! +${reward} gold.` };
+    const bounty = spoils(b);
+    c.gold += bounty;
+    const total = reward + bounty;
+    return { goldChange: total, message: `Victory! +${total} gold${bounty ? ` (${bounty} from the defeated foes)` : ''}.` };
   }
   if (b.outcome === 'defeat') {
     const lost = Math.floor(c.gold / 2);
